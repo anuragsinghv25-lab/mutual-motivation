@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import SoftAurora from './bits/SoftAurora';
-import { LoadingScreen, GreetScreen, JourneyScreen, LoginScreen, SetPinScreen } from './Intro';
+import { LoadingScreen, GreetScreen, JourneyScreen, LoginScreen, SetupPinScreen, RecoveryCodeScreen, ForgotPinScreen } from './Intro';
 import BottomNav, { type Tab } from './BottomNav';
 import Today from './screens/Today';
 import Focus from './screens/Focus';
@@ -16,13 +16,23 @@ import type { Rhythm } from '@/lib/data';
 import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
 import { CoupleProvider, type Side } from '@/lib/store';
 
-type Phase = 'loading' | 'greet' | 'login' | 'setpin' | 'journey' | 'app';
+type Phase = 'loading' | 'greet' | 'login' | 'setup' | 'code' | 'forgot' | 'journey' | 'app';
 
 /** Looks up the signed-in user's side and whether they've seen the intro. */
-async function loadProfile(userId: string): Promise<{ side: Side; onboarded: boolean; mustSetPin: boolean } | null> {
+async function loadProfile(userId: string): Promise<{ side: Side; onboarded: boolean } | null> {
   if (!supabase) return null;
-  const { data } = await supabase.from('profiles').select('side, onboarded, must_set_pin').eq('id', userId).maybeSingle();
-  return data ? { side: data.side as Side, onboarded: data.onboarded, mustSetPin: data.must_set_pin } : null;
+  const { data } = await supabase.from('profiles').select('side, onboarded').eq('id', userId).maybeSingle();
+  return data ? { side: data.side as Side, onboarded: data.onboarded } : null;
+}
+
+/** Calls our own server routes (they hold the Supabase service key, never the browser). */
+async function authApi(path: string, body?: object): Promise<{ error?: string; pinSet?: boolean; recoveryCode?: string }> {
+  try {
+    const res = await fetch(`/api/auth/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+    return await res.json();
+  } catch {
+    return { error: 'No connection. Try again?' };
+  }
 }
 
 /** Sets the signed-in user's PIN (it's their Supabase password). */
@@ -42,7 +52,8 @@ export default function App() {
   const [checkIn, setCheckIn] = useState(false);
   const [review, setReview] = useState(false);
   const [account, setAccount] = useState(false);
-  const [onboarded, setOnboarded] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
+  const [pendingPin, setPendingPin] = useState<string | null>(null);
 
   // Mode tokens live on <html> so portalled sheets pick them up too.
   useEffect(() => {
@@ -57,8 +68,7 @@ export default function App() {
     if (!profile) return 'This login isn’t linked to the app yet.';
     setUserId(uid);
     setMode(profile.side);
-    setOnboarded(profile.onboarded);
-    setPhase(profile.mustSetPin ? 'setpin' : profile.onboarded ? 'app' : 'journey');
+    setPhase(profile.onboarded ? 'app' : 'journey');
     return null;
   }, []);
 
@@ -73,9 +83,11 @@ export default function App() {
     setPhase('greet');
   }, [enter]);
 
-  const pick = (m: Mode) => {
+  const pick = async (m: Mode) => {
     setMode(m);
-    setPhase(isLive ? 'login' : 'journey');
+    if (!isLive || m === 'neutral') return setPhase('journey');
+    const status = await authApi(`status?side=${m}`);
+    setPhase(status.pinSet === false ? 'setup' : 'login');
   };
 
   const signIn = async (pin: string) => {
@@ -85,12 +97,31 @@ export default function App() {
     return enter(data.user.id);
   };
 
-  const setFirstPin = async (pin: string) => {
-    const err = await savePin(pin);
-    if (err) return err;
-    if (supabase && userId) await supabase.from('profiles').update({ must_set_pin: false }).eq('id', userId);
-    setPhase(onboarded ? 'app' : 'journey');
+  // First time: choose your own PIN → see your recovery code → you're in.
+  const setupPin = async (pin: string) => {
+    const res = await authApi('claim', { side: mode, pin });
+    if (res.error || !res.recoveryCode) return res.error ?? 'Couldn’t save that PIN';
+    setPendingPin(pin);
+    setRecoveryCode(res.recoveryCode);
+    setPhase('code');
     return null;
+  };
+
+  const recover = async (code: string, pin: string) => {
+    const res = await authApi('recover', { side: mode, code, pin });
+    if (res.error || !res.recoveryCode) return res.error ?? 'Couldn’t reset the PIN';
+    setPendingPin(pin);
+    setRecoveryCode(res.recoveryCode);
+    setPhase('code');
+    return null;
+  };
+
+  const afterCode = async () => {
+    const pin = pendingPin;
+    setPendingPin(null);
+    setRecoveryCode(null);
+    const err = pin ? await signIn(pin) : 'missing';
+    if (err) setPhase('login');
   };
 
   const finishJourney = async () => {
@@ -142,13 +173,28 @@ export default function App() {
               key="login"
               mode={user}
               onSignIn={signIn}
+              onForgot={() => setPhase('forgot')}
               onBack={() => {
                 setMode('neutral');
                 setPhase('greet');
               }}
             />
           )}
-          {phase === 'setpin' && user && <SetPinScreen key="setpin" mode={user} onSave={setFirstPin} />}
+          {phase === 'setup' && user && (
+            <SetupPinScreen
+              key="setup"
+              mode={user}
+              onSave={setupPin}
+              onBack={() => {
+                setMode('neutral');
+                setPhase('greet');
+              }}
+            />
+          )}
+          {phase === 'code' && user && recoveryCode && (
+            <RecoveryCodeScreen key="code" mode={user} code={recoveryCode} onDone={() => void afterCode()} />
+          )}
+          {phase === 'forgot' && user && <ForgotPinScreen key="forgot" mode={user} onRecover={recover} onBack={() => setPhase('login')} />}
           {phase === 'journey' && user && (
             <motion.div key="journey" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <JourneyScreen mode={user} onDone={() => void finishJourney()} />

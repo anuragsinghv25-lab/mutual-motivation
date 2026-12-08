@@ -12,42 +12,38 @@ Free on Supabase and Vercel. About 15 minutes, all from a browser.
 2. Paste in the whole of `supabase/migrations/0001_release1_foundation.sql` and click **Run**.
    It's safe to run again later if you're ever unsure whether it ran.
 
-## 3. Create the two logins (no real emails, PIN instead of a password)
-In **Authentication → Users → Add user → Create new user**, add:
+## 3. Logins: nothing to create by hand
+You **don't** add users in Supabase. Each of you sets up your own login the first time you open the app:
 
-| Email | Password | Auto Confirm User |
-|---|---|---|
-| `neha@example.com` | a **temporary 6-digit PIN**, e.g. `482913` | ✅ |
-| `anurag@example.com` | a temporary 6-digit PIN | ✅ |
+1. Neha opens the link and taps **"Click here, Neha"**.
+2. The app sees she has no PIN yet and asks her to **choose a 6-digit PIN** (typed twice).
+3. It shows her a **private recovery code** (like `K7QM-2XPA-9HDR`) to screenshot or save in her notes.
+4. She's in. You do the same through **"I'm Anurag"**.
 
-`example.com` is a reserved domain, so no email is ever sent and none of your personal details are stored.
-The SQL from step 2 links each login to its side automatically.
+Nobody ever learns the other person's PIN, including you as the Supabase owner: Supabase only stores a scrambled version.
+The logins use `neha@example.com` / `anurag@example.com` behind the scenes. That's a reserved placeholder domain, so no email is ever sent.
 
-**How the PIN works**
-- In the app, Neha taps Momo and types the temporary PIN on the number pad.
-- On her first login, the app asks her to **choose her own 6-digit PIN**, twice to confirm. From then on only she knows it, and you never see it, not even in Supabase.
-- Either of you can change your PIN any time from **⚙︎ your name → Change my PIN**.
-- Under the hood the PIN is the Supabase password: stored hashed, never in the code. Supabase limits how fast login attempts can be made, which protects against guessing.
-- Keep Supabase's password rules at the default (**Authentication → Sign In / Providers → Email → minimum length 6, no extra requirements**), otherwise a 6-digit PIN won't be accepted.
+**Forgot PIN:** tap **Forgot PIN?** on the PIN screen, type the recovery code, and choose a new PIN. You get a fresh recovery code, and the old one stops working.
 
-**Forgot a PIN?** There are no real emails, so there's no "forgot password" email. Reset it in **SQL Editor** instead:
+**Lost both the PIN and the recovery code?** In **SQL Editor**, run this for that person (here Neha):
 ```sql
-update auth.users
-   set encrypted_password = extensions.crypt('123456', extensions.gen_salt('bf'))
- where email = 'neha@example.com';
-update public.profiles set must_set_pin = true
- where id = (select id from auth.users where email = 'neha@example.com');
+update public.profiles set pin_set = false where side = 'her';
 ```
-That sets a temporary PIN (`123456` here), and the app asks for a new one at the next login.
+Next time she opens the app, it asks her to choose a new PIN, as on day one. All her data stays, and you still never learn the new PIN.
 
-Then turn off sign-ups so nobody else can create an account:
-**Authentication → Sign In / Providers → Allow new users to sign up → Off.**
+⚠️ Set up both PINs **soon after deploying**. Until a PIN is set, anyone who has the link could set it first.
+If that ever happens, you'd notice because your real PIN wouldn't work; then run the SQL above.
+
+**Lock down sign-ups:** **Authentication → Sign In / Providers → Allow new users to sign up → Off.**
+The app creates the two logins through its own server, so it still works with sign-ups off.
+Keep the password rules at the default (minimum length 6, no extra requirements) so 6-digit PINs are accepted.
 
 ## 4. Connect Vercel
-1. In Supabase, go to **Project Settings → API** and copy the **Project URL** and the **anon public** key.
+1. In Supabase, go to **Project Settings → API** and copy the **Project URL**, the **anon public** key and the **service_role** key.
 2. In Vercel, open the project, go to **Settings → Environment Variables**, and add:
    - `NEXT_PUBLIC_SUPABASE_URL`: the Project URL
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: the anon key
+   - `SUPABASE_SERVICE_ROLE_KEY`: the **service_role** key from the same page. This one is secret: it lives only on the server and is used to create the two logins and handle Forgot PIN. Never give it the `NEXT_PUBLIC_` prefix.
    - `CRON_SECRET`: any long random string, e.g. from passwordsgenerator.net
 3. **Deployments → ⋯ → Redeploy.**
 
@@ -59,7 +55,7 @@ Supabase pauses free projects after 7 days without activity.
 To check it's working, open **Vercel → Settings → Cron Jobs**. The latest run should show status 200.
 
 ## Check it works
-1. Open the site, tap Momo, and type the temporary PIN. Then choose your own.
+1. Open the site, tap Momo, choose your PIN, and save your recovery code.
 2. Log in as Neha on one phone and as Anurag on another.
 3. On your phone, tap **Share progress**. Neha's phone should show "Anurag wants to share progress with you 🤝".
 4. Neha taps **Share for 24h**. Now you **both** see each other's tasks, focus time and check-ins (except private ones) for 24 hours.

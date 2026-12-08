@@ -215,10 +215,12 @@ export function LoginScreen({
   mode,
   onBack,
   onSignIn,
+  onForgot,
 }: {
   mode: Exclude<Mode, 'neutral'>;
   onBack: () => void;
   onSignIn: (pin: string) => Promise<string | null>;
+  onForgot: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -243,25 +245,135 @@ export function LoginScreen({
       <div className="mt-5">
         <PinPad onComplete={(p) => void submit(p)} disabled={busy} shakeKey={shake} />
       </div>
-      <button onClick={onBack} className="mt-6 text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
+      <div className="mt-6 flex gap-6">
+        <button onClick={onForgot} className="text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
+          Forgot PIN?
+        </button>
+        <button onClick={onBack} className="text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
+          Not {THEMES[mode].user}?
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
+/* ---------------- First time: choose your own PIN ---------------- */
+
+export function SetupPinScreen({
+  mode,
+  onBack,
+  onSave,
+}: {
+  mode: Exclude<Mode, 'neutral'>;
+  onBack: () => void;
+  onSave: (pin: string) => Promise<string | null>;
+}) {
+  return (
+    <motion.div className="flex flex-1 flex-col items-center justify-center px-6 py-6" exit={{ opacity: 0 }}>
+      <Mascot mode={mode} mood="cheer" size={110} />
+      <div className="mt-2 text-center text-lg font-extrabold">Welcome, {THEMES[mode].user}! 🎉</div>
+      <p className="mt-1 max-w-[280px] text-center text-sm text-[var(--mm-soft)]">
+        First time here. Pick a 6-digit PIN that only you know. Nobody else ever sees it.
+      </p>
+      <div className="mt-5">
+        <ChoosePin onSave={onSave} title="Choose your PIN" />
+      </div>
+      <button onClick={onBack} className="mt-5 text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
         Not {THEMES[mode].user}?
       </button>
     </motion.div>
   );
 }
 
-/* ---------------- First login: set your own PIN ---------------- */
+/* ---------------- Your private recovery code ---------------- */
 
-export function SetPinScreen({ mode, onSave }: { mode: Exclude<Mode, 'neutral'>; onSave: (pin: string) => Promise<string | null> }) {
+export function RecoveryCodeScreen({ mode, code, onDone }: { mode: Exclude<Mode, 'neutral'>; code: string; onDone: () => void }) {
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+    } catch {}
+  };
+  return (
+    <motion.div className="flex flex-1 flex-col items-center justify-center px-6 py-6 text-center" exit={{ opacity: 0 }}>
+      <Mascot mode={mode} mood="happy" size={110} />
+      <div className="mt-3 text-xl font-extrabold">Your secret recovery code</div>
+      <p className="mt-1 max-w-[300px] text-sm text-[var(--mm-soft)]">
+        If you ever forget your PIN, this code lets you set a new one. Only you have it. Screenshot it or save it in your notes.
+      </p>
+      <div className="mm-card mt-5 px-6 py-5 font-mono text-2xl font-bold tracking-[0.15em] select-all">{code}</div>
+      <button onClick={() => void copy()} className="mt-3 text-sm font-bold text-[var(--mm-primary-ink)]">
+        {copied ? 'Copied ✓' : 'Copy code'}
+      </button>
+      <label className="mt-6 flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="h-5 w-5 accent-[var(--mm-primary)]" />
+        I&apos;ve saved it somewhere safe
+      </label>
+      <motion.button
+        whileTap={{ scale: 0.96 }}
+        disabled={!saved}
+        onClick={onDone}
+        className="mt-5 h-14 w-full max-w-[320px] rounded-full bg-[var(--mm-primary)] text-lg font-bold text-white disabled:opacity-40"
+      >
+        Continue
+      </motion.button>
+    </motion.div>
+  );
+}
+
+/* ---------------- Forgot PIN ---------------- */
+
+export function ForgotPinScreen({
+  mode,
+  onBack,
+  onRecover,
+}: {
+  mode: Exclude<Mode, 'neutral'>;
+  onBack: () => void;
+  onRecover: (code: string, pin: string) => Promise<string | null>;
+}) {
+  const [code, setCode] = useState('');
+  const [ready, setReady] = useState(false);
   return (
     <motion.div className="flex flex-1 flex-col items-center justify-center px-6 py-6" exit={{ opacity: 0 }}>
-      <Mascot mode={mode} mood="cheer" size={120} />
-      <p className="mt-2 max-w-[280px] text-center text-sm text-[var(--mm-soft)]">
-        You&apos;re in with a temporary PIN. Pick your own, one that only you know.
-      </p>
-      <div className="mt-5">
-        <ChoosePin onSave={onSave} title="Choose your own PIN" />
-      </div>
+      <Mascot mode={mode} mood="hug" size={100} />
+      {!ready ? (
+        <div className="mt-4 flex w-full max-w-[320px] flex-col items-center text-center">
+          <div className="text-xl font-extrabold">Forgot your PIN? No worries</div>
+          <p className="mt-1 text-sm text-[var(--mm-soft)]">Type the recovery code you saved when you first set up.</p>
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            placeholder="XXXX-XXXX-XXXX"
+            autoCapitalize="characters"
+            autoComplete="off"
+            className="mt-5 h-14 w-full rounded-2xl bg-[var(--mm-primary-soft)] text-center font-mono text-xl tracking-[0.15em] outline-none placeholder:text-[var(--mm-soft)]"
+          />
+          <button
+            disabled={code.replace(/[^A-Z0-9]/g, '').length < 12}
+            onClick={() => setReady(true)}
+            className="mt-4 h-12 w-full rounded-full bg-[var(--mm-primary)] font-bold text-white disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <ChoosePin
+            title="Choose a new PIN"
+            onSave={async (pin) => {
+              const err = await onRecover(code, pin);
+              if (err) setReady(false);
+              return err;
+            }}
+          />
+        </div>
+      )}
+      <button onClick={onBack} className="mt-6 text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
+        Back to login
+      </button>
     </motion.div>
   );
 }

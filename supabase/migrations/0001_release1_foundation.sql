@@ -5,6 +5,8 @@
 --   neha@example.com    → her side (pink)
 --   anurag@example.com  → his side (blue)
 -- example.com is a reserved domain, so nothing ever gets mailed anywhere.
+-- You do NOT create these users yourself: each person sets their own PIN the
+-- first time they open the app (see src/app/api/auth/*), so nobody knows the other's PIN.
 
 -- ───────────────────────── helpers ─────────────────────────
 
@@ -18,10 +20,21 @@ create table if not exists public.profiles (
   side         text not null unique check (side in ('her', 'him')),
   display_name text not null,
   onboarded    boolean not null default false,
-  must_set_pin boolean not null default true, -- first login asks each person to set their own PIN
+  pin_set      boolean not null default false, -- true once the person has chosen their own PIN
   created_at   timestamptz not null default now()
 );
-alter table public.profiles add column if not exists must_set_pin boolean not null default true;
+alter table public.profiles add column if not exists pin_set boolean not null default false;
+alter table public.profiles drop column if exists must_set_pin;
+
+-- Recovery codes for a forgotten PIN. Only a hash is stored, and only the
+-- server (service role) can read it: RLS is on with no policies.
+create table if not exists public.recovery_codes (
+  side       text primary key check (side in ('her', 'him')),
+  code_hash  text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.recovery_codes enable row level security;
+revoke all on public.recovery_codes from anon, authenticated;
 
 -- Sharing: progress is private by default.
 -- One taps "Share progress" → the other taps "Share for 24h" → BOTH see each other for 24 hours.
@@ -213,6 +226,9 @@ create policy "members read profiles" on public.profiles
 drop policy if exists "update own profile" on public.profiles;
 create policy "update own profile" on public.profiles
   for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+-- the app may only change the "seen the intro" flag; side and pin_set are server-managed
+revoke update on public.profiles from authenticated;
+grant update (onboarded) on public.profiles to authenticated;
 
 -- access requests: both people can see requests that involve them; changes go through the functions above
 drop policy if exists "read own requests" on public.access_requests;
