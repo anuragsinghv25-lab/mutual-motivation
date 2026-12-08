@@ -1,6 +1,6 @@
 // Setup check: says which parts are wired up. Reveals no keys or personal data.
 import { admin, cleanUrl } from '@/lib/server/admin';
-import { askJson, hasGemini, type AskMeta } from '@/lib/server/gemini';
+import { askJson, hasGemini, recentErrors, type AskMeta } from '@/lib/server/gemini';
 import { planPrompt, planSchema, COACH_SYSTEM, normalisePlan, type PlanDraft } from '@/lib/server/coach';
 
 export const maxDuration = 120;
@@ -71,6 +71,7 @@ export async function GET(request: Request) {
     }
     out.planMs = Date.now() - t0;
     if (m) out.planModel = (m as AskMeta).model;
+    if (recentErrors.length) out.geminiErrors = recentErrors.join(' | ');
   }
   return Response.json(out);
 }

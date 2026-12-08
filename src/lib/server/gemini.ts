@@ -34,6 +34,13 @@ async function call(model: string, body: object, timeoutMs: number): Promise<Res
 // What worked last time (per warm server instance), so we don't repeat failing attempts.
 const memory: { format?: number; thinking?: boolean; model?: Record<string, string> } = { model: {} };
 
+/** Recent failed attempts (no secrets), for the health check. */
+export const recentErrors: string[] = [];
+function note(e: string) {
+  recentErrors.unshift(e.replace(/AIza[\w-]+/g, '***').slice(0, 220));
+  recentErrors.length = Math.min(recentErrors.length, 6);
+}
+
 function extractJson(text: string): unknown {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try {
@@ -99,6 +106,7 @@ export async function askJson<T>(opts: {
           res = await call(model, { ...base, ...formats[fi](extra) }, Math.min(left, smart ? 75_000 : 40_000));
         } catch {
           lastError = `${model} timed out`;
+          note(lastError);
           break modelLoop; // too slow → try the next model
         }
         if (res.ok) {
@@ -119,6 +127,7 @@ export async function askJson<T>(opts: {
         }
         const body = (await res.text()).slice(0, 200);
         lastError = `${model} ${res.status}: ${body}`;
+        note(lastError);
         if (res.status === 400) {
           if (thinking) continue; // maybe this model doesn't accept the thinking setting
           continue modelLoop; // maybe it wants the other schema format
