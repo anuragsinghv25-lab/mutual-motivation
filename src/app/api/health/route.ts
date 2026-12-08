@@ -1,7 +1,10 @@
 // Setup check: says which parts are wired up. Reveals no keys or personal data.
 import { admin, cleanUrl } from '@/lib/server/admin';
+import { askJson, hasGemini } from '@/lib/server/gemini';
 
-export async function GET() {
+export const maxDuration = 60;
+
+export async function GET(request: Request) {
   const sb = admin();
   const out: Record<string, string | boolean | number> = {
     supabaseUrl: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
@@ -27,5 +30,18 @@ export async function GET() {
   out.authAdmin = users.error ? `error (${users.error.status ?? ''} ${users.error.message})` : 'ok';
   out.logins = users.data?.users?.length ?? 0;
 
+  // ?gemini=1 → one tiny real call, to prove the key and model work
+  if (hasGemini() && new URL(request.url).searchParams.get('gemini') === '1') {
+    try {
+      const r = await askJson<{ ok: boolean }>({
+        system: 'Reply with JSON only.',
+        prompt: 'Return {"ok": true}.',
+        schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] },
+      });
+      out.gemini = r.ok ? 'ok' : 'odd reply';
+    } catch (e) {
+      out.gemini = `error: ${(e as Error).message.replace(/AIza[\w-]+/g, '***').slice(0, 300)}`;
+    }
+  }
   return Response.json(out);
 }
