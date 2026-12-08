@@ -207,3 +207,67 @@ export function JourneyScreen({ mode, onDone }: { mode: Mode; onDone: () => void
     </motion.div>
   );
 }
+
+/* ---------------- Login (live mode only) ---------------- */
+
+export function LoginScreen({
+  mode,
+  onBack,
+  onSignIn,
+}: {
+  mode: Exclude<Mode, 'neutral'>;
+  onBack: () => void;
+  onSignIn: (password: string) => Promise<string | null>;
+}) {
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
+
+  const submit = async () => {
+    if (!pw || busy) return;
+    setBusy(true);
+    setError(null);
+    const err = await onSignIn(pw);
+    setBusy(false);
+    if (err) {
+      setError(err);
+      setShake((n) => n + 1);
+    }
+  };
+
+  return (
+    <motion.div className="flex flex-1 flex-col items-center justify-center px-6" exit={{ opacity: 0 }}>
+      <Mascot mode={mode} mood={error ? 'sleepy' : 'happy'} size={180} />
+      <motion.div
+        key={shake}
+        animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}}
+        transition={{ duration: 0.4 }}
+        className="mm-card mt-6 w-full max-w-[340px] p-5"
+      >
+        <div className="text-center text-xl font-extrabold">Psst… secret word? 🤫</div>
+        <input
+          type="password"
+          autoFocus
+          value={pw}
+          onChange={(e) => setPw(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void submit()}
+          placeholder="Password"
+          className="mt-4 h-12 w-full rounded-2xl bg-[var(--mm-primary-soft)] px-4 text-center text-lg outline-none placeholder:text-[var(--mm-soft)]"
+        />
+        {error && <div className="mt-2 text-center text-sm font-semibold text-[var(--mm-primary-ink)]">{error}</div>}
+        <motion.button
+          whileTap={{ scale: 0.96 }}
+          onClick={() => void submit()}
+          disabled={busy}
+          className="mt-4 h-12 w-full rounded-full bg-[var(--mm-primary)] font-bold text-white disabled:opacity-60"
+        >
+          {busy ? 'Checking…' : 'Let me in'}
+        </motion.button>
+      </motion.div>
+      <button onClick={onBack} className="mt-5 text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
+        Not {THEMES[mode].user}?
+      </button>
+    </motion.div>
+  );
+}

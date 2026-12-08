@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import SoftAurora from './bits/SoftAurora';
-import { LoadingScreen, GreetScreen, JourneyScreen } from './Intro';
+import { LoadingScreen, GreetScreen, JourneyScreen, LoginScreen } from './Intro';
 import BottomNav, { type Tab } from './BottomNav';
 import Today from './screens/Today';
 import Focus from './screens/Focus';
@@ -12,15 +12,24 @@ import Comfort from './screens/Comfort';
 import { CheckInSheet, FeedbackSheet } from './Sheets';
 import { THEMES, type Mode } from '@/lib/theme';
 import type { Rhythm } from '@/lib/data';
+import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
+import { CoupleProvider, type Side } from '@/lib/store';
 
-type Phase = 'loading' | 'greet' | 'journey' | 'app';
+type Phase = 'loading' | 'greet' | 'login' | 'journey' | 'app';
+
+/** Looks up the signed-in user's side and whether they've seen the intro. */
+async function loadProfile(userId: string): Promise<{ side: Side; onboarded: boolean } | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.from('profiles').select('side, onboarded').eq('id', userId).maybeSingle();
+  return data ? { side: data.side as Side, onboarded: data.onboarded } : null;
+}
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('loading');
   const [mode, setMode] = useState<Mode>('neutral');
+  const [userId, setUserId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('today');
   const [rhythm, setRhythm] = useState<Rhythm>('steady');
-  const [tracking, setTracking] = useState(true);
   const [checkIn, setCheckIn] = useState(false);
   const [review, setReview] = useState(false);
 
@@ -29,15 +38,52 @@ export default function App() {
     const root = document.documentElement;
     for (const [k, v] of Object.entries(THEMES[mode].vars)) root.style.setProperty(k, v);
     root.style.colorScheme = mode === 'him' ? 'dark' : 'light';
-    const meta = document.querySelector('meta[name="theme-color"]');
-    meta?.setAttribute('content', THEMES[mode].vars['--mm-bg']);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[mode].vars['--mm-bg']);
   }, [mode]);
 
-  const onLoaded = useCallback(() => setPhase('greet'), []);
+  const enter = useCallback(async (uid: string) => {
+    const profile = await loadProfile(uid);
+    if (!profile) return 'This login isn’t linked to the app yet.';
+    setUserId(uid);
+    setMode(profile.side);
+    setPhase(profile.onboarded ? 'app' : 'journey');
+    return null;
+  }, []);
+
+  const onLoaded = useCallback(async () => {
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) {
+        const err = await enter(data.session.user.id);
+        if (!err) return;
+      }
+    }
+    setPhase('greet');
+  }, [enter]);
 
   const pick = (m: Mode) => {
     setMode(m);
-    setPhase('journey');
+    setPhase(isLive ? 'login' : 'journey');
+  };
+
+  const signIn = async (password: string) => {
+    if (!supabase || mode === 'neutral') return 'Not connected';
+    const { data, error } = await supabase.auth.signInWithPassword({ email: LOGIN_EMAIL[mode], password });
+    if (error || !data.user) return 'Hmm, that’s not it. Try again?';
+    return enter(data.user.id);
+  };
+
+  const finishJourney = async () => {
+    setPhase('app');
+    if (supabase && userId) await supabase.from('profiles').update({ onboarded: true }).eq('id', userId);
+  };
+
+  const signOut = async () => {
+    await supabase?.auth.signOut();
+    setUserId(null);
+    setMode('neutral');
+    setTab('today');
+    setPhase('greet');
   };
 
   const user = mode === 'neutral' ? null : mode;
@@ -70,50 +116,69 @@ export default function App() {
         <AnimatePresence mode="wait">
           {phase === 'loading' && <LoadingScreen key="loading" onDone={onLoaded} />}
           {phase === 'greet' && <GreetScreen key="greet" onPick={pick} />}
+          {phase === 'login' && user && (
+            <LoginScreen
+              key="login"
+              mode={user}
+              onSignIn={signIn}
+              onBack={() => {
+                setMode('neutral');
+                setPhase('greet');
+              }}
+            />
+          )}
           {phase === 'journey' && user && (
             <motion.div key="journey" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              <JourneyScreen mode={user} onDone={() => setPhase('app')} />
+              <JourneyScreen mode={user} onDone={() => void finishJourney()} />
             </motion.div>
           )}
           {phase === 'app' && user && (
-            <motion.div key="app" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              {/* top bar */}
-              <div className="flex items-center justify-between px-5 pt-[max(14px,env(safe-area-inset-top))]">
-                <button
-                  onClick={() => {
-                    setMode(mode === 'her' ? 'him' : 'her');
-                    setTab('today');
-                  }}
-                  className="mm-glass rounded-full px-3 py-1.5 text-xs font-bold text-[var(--mm-soft)]"
-                  title="Prototype only: peek at the other side"
-                >
-                  {mode === 'her' ? '👀 Anurag’s side' : '👀 Neha’s side'}
-                </button>
-                <button onClick={() => setReview(true)} className="rounded-full bg-[var(--mm-ink)] px-3 py-1.5 text-xs font-bold text-[var(--mm-bg)]">
-                  💬 Review
-                </button>
-              </div>
+            <CoupleProvider key={`${user}-${userId ?? 'demo'}`} side={user} userId={userId}>
+              <motion.div key="app" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                {/* top bar */}
+                <div className="flex items-center justify-between px-5 pt-[max(14px,env(safe-area-inset-top))]">
+                  {isLive ? (
+                    <button onClick={() => void signOut()} className="mm-glass rounded-full px-3 py-1.5 text-xs font-bold text-[var(--mm-soft)]">
+                      Sign out
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setMode(mode === 'her' ? 'him' : 'her');
+                        setTab('today');
+                      }}
+                      className="mm-glass rounded-full px-3 py-1.5 text-xs font-bold text-[var(--mm-soft)]"
+                      title="Demo only: peek at the other side"
+                    >
+                      {mode === 'her' ? '👀 Anurag’s side' : '👀 Neha’s side'}
+                    </button>
+                  )}
+                  <button onClick={() => setReview(true)} className="rounded-full bg-[var(--mm-ink)] px-3 py-1.5 text-xs font-bold text-[var(--mm-bg)]">
+                    💬 Review
+                  </button>
+                </div>
 
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`${tab}-${mode}`}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
-                  className="flex-1 px-5 pb-32 pt-3"
-                >
-                  {tab === 'today' && <Today mode={user} rhythm={rhythm} tracking={tracking} onCheckIn={() => setCheckIn(true)} />}
-                  {tab === 'focus' && <Focus mode={user} />}
-                  {tab === 'together' && <Together mode={user} tracking={tracking} setTracking={setTracking} />}
-                  {tab === 'momo' && <Comfort mode={user} rhythm={rhythm} setRhythm={setRhythm} />}
-                </motion.div>
-              </AnimatePresence>
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={`${tab}-${mode}`}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.25 }}
+                    className="flex-1 px-5 pb-32 pt-3"
+                  >
+                    {tab === 'today' && <Today mode={user} rhythm={rhythm} onCheckIn={() => setCheckIn(true)} />}
+                    {tab === 'focus' && <Focus mode={user} />}
+                    {tab === 'together' && <Together mode={user} />}
+                    {tab === 'momo' && <Comfort mode={user} rhythm={rhythm} setRhythm={setRhythm} />}
+                  </motion.div>
+                </AnimatePresence>
 
-              <BottomNav tab={tab} setTab={setTab} />
-              <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
-              <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />
-            </motion.div>
+                <BottomNav tab={tab} setTab={setTab} />
+                <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
+                <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />
+              </motion.div>
+            </CoupleProvider>
           )}
         </AnimatePresence>
       </main>

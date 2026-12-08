@@ -1,30 +1,30 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { LockIcon, Mail01Icon, EyeIcon } from '@hugeicons/core-free-icons';
 import SquishSwitch from '../bits/SquishSwitch';
 import PulseHeart from '../bits/PulseHeart';
 import { Card, Label, Avatar } from '../ui';
-import { week, questionOfDay, wins, partnerToday, sampleTasks } from '@/lib/data';
+import { questionOfDay } from '@/lib/data';
+import { useCouple } from '@/lib/store';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
-export default function Together({
-  mode,
-  tracking,
-  setTracking,
-}: {
-  mode: Exclude<Mode, 'neutral'>;
-  tracking: boolean;
-  setTracking: (v: boolean) => void;
-}) {
+export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   const t = THEMES[mode];
-  const other = mode === 'her' ? 'him' : 'her';
-  const mine = week[mode];
-  const theirs = week[other];
-  const max = Math.max(...mine, ...theirs);
-  const p = partnerToday[mode];
+  const data = useCouple();
+  const { tracking } = data;
+  const week = data.week;
+  const mine = week.mine;
+  const theirs = week.theirs;
+  const max = Math.max(1, ...mine, ...theirs);
+
+  // Opening this tab counts as "seeing" the other person's day.
+  const { markSeen } = data.actions;
+  useEffect(() => {
+    if (tracking) void markSeen();
+  }, [tracking, markSeen]);
   const [answer, setAnswer] = useState('');
   const [answered, setAnswered] = useState(false);
 
@@ -44,7 +44,7 @@ export default function Together({
           </div>
           <SquishSwitch
             checked={tracking}
-            onChange={setTracking}
+            onChange={(v) => void data.actions.setTracking(v)}
             trackColor="var(--mm-line)"
             trackOnColor="var(--mm-primary)"
             thumbColor="#ffffff"
@@ -106,18 +106,25 @@ export default function Together({
                 <Avatar name={t.partner} color={partnerColor[mode]} />
                 <div className="flex-1">
                   <div className="font-extrabold">{t.partner}&apos;s day</div>
-                  <div className="text-xs font-semibold text-[var(--mm-soft)]">energy {'●'.repeat(p.energy)}{'○'.repeat(5 - p.energy)}</div>
+                  <div className="text-xs font-semibold text-[var(--mm-soft)]">
+                    {data.partnerCheckin
+                      ? <>energy {'●'.repeat(data.partnerCheckin.energy + 1)}{'○'.repeat(4 - data.partnerCheckin.energy)}</>
+                      : 'no check-in yet'}
+                  </div>
                 </div>
               </div>
               <ul className="flex flex-col gap-2">
-                {sampleTasks[other].map((x) => (
+                {data.partnerTasks.length === 0 && <li className="text-sm text-[var(--mm-soft)]">No tasks yet today</li>}
+                {data.partnerTasks.map((x) => (
                   <li key={x.id} className={`flex items-center gap-2 text-sm ${x.done ? 'text-[var(--mm-soft)] line-through' : ''}`}>
                     <span className="h-4 w-4 rounded-md border-2" style={{ borderColor: partnerColor[mode], background: x.done ? partnerColor[mode] : 'transparent' }} />
                     {x.text}
                   </li>
                 ))}
               </ul>
-              <div className="mt-3 rounded-2xl bg-[var(--mm-primary-soft)] px-3 py-2 text-sm">“{p.note}”</div>
+              {data.partnerCheckin?.line && (
+                <div className="mt-3 rounded-2xl bg-[var(--mm-primary-soft)] px-3 py-2 text-sm">“{data.partnerCheckin.line}”</div>
+              )}
             </Card>
           </motion.div>
         )}
@@ -165,7 +172,8 @@ export default function Together({
       <Card>
         <Label>Wins</Label>
         <ul className="mt-3 flex flex-col gap-3">
-          {wins.map((w, k) => (
+          {data.wins.length === 0 && <li className="text-sm text-[var(--mm-soft)]">Finish a task and it shows up here</li>}
+          {data.wins.map((w, k) => (
             <li key={k} className="flex items-center gap-3">
               <Avatar name={w.who === 'you' ? t.user : t.partner} color={w.who === 'you' ? 'var(--mm-primary)' : partnerColor[mode]} size={32} />
               <div className="flex-1">

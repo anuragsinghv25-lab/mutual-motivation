@@ -2,7 +2,10 @@
 
 A two-person discipline and motivation app: tiny daily tasks, focus side by side, mutual tracking, and Momo, a mascot that reads your rhythm and sends comfort when you need it.
 
-**Status: prototype.** Everything runs on sample data in the browser (tasks are saved to localStorage). Supabase and Gemini come next.
+**Status: Release 1.** Login and real shared data run on Supabase. Without Supabase env vars it falls back to demo mode on sample data.
+
+- Setup: [SETUP.md](SETUP.md)
+- Release plan: [ROADMAP.md](ROADMAP.md)
 
 ## Flow
 

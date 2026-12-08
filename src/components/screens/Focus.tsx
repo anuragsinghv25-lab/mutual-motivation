@@ -1,44 +1,63 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import Mascot from '../Mascot';
 import HoldButton from '../bits/HoldButton';
 import CountUp from '../bits/CountUp';
 import { Card, Label, Avatar } from '../ui';
-import { partnerToday } from '@/lib/data';
+import { useCouple } from '@/lib/store';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
 const LENGTHS = [15, 25, 45];
 
 export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   const t = THEMES[mode];
-  const p = partnerToday[mode];
+  const data = useCouple();
+  const studying = data.partnerStudying;
   const [len, setLen] = useState(25);
-  const [left, setLeft] = useState(25 * 60);
-  const [running, setRunning] = useState(false);
+  const [endsAt, setEndsAt] = useState<number | null>(null); // null = not running
+  const [now, setNow] = useState(() => Date.now());
   const [together, setTogether] = useState(false);
-  const [total, setTotal] = useState(mode === 'her' ? 50 : 85);
+  const running = endsAt !== null;
+  const left = running ? Math.max(0, Math.round((endsAt - now) / 1000)) : len * 60;
+  const studyingFor = studying ? Math.max(1, Math.round((now - studying.since) / 60000)) : 0;
 
+  // Latest values for the ticking interval, without re-creating it.
+  const latest = useRef({ len, together, actions: data.actions });
   useEffect(() => {
-    if (!running) return;
+    latest.current = { len, together, actions: data.actions };
+  });
+
+  const stop = (minutesDone: number) => {
+    const { len: l, together: w, actions } = latest.current;
+    setEndsAt(null);
+    actions.setStudying(false);
+    if (minutesDone >= 1) void actions.logFocus(minutesDone, l, w);
+  };
+  const stopRef = useRef(stop);
+  useEffect(() => {
+    stopRef.current = stop;
+  });
+
+  // Tick: drives the countdown and the partner's "minutes in".
+  useEffect(() => {
     const id = setInterval(() => {
-      setLeft((s) => {
-        if (s <= 1) {
-          setRunning(false);
-          setTotal((x) => x + len);
-          return len * 60;
-        }
-        return s - 1;
-      });
+      const t = Date.now();
+      setNow(t);
+      if (endsAt !== null && t >= endsAt) stopRef.current(latest.current.len);
     }, 1000);
     return () => clearInterval(id);
-  }, [running, len]);
+  }, [endsAt]);
+
+  const start = () => {
+    setNow(Date.now());
+    setEndsAt(Date.now() + len * 60_000);
+    data.actions.setStudying(true);
+  };
 
   const pick = (m: number) => {
-    if (running) return;
-    setLen(m);
-    setLeft(m * 60);
+    if (!running) setLen(m);
   };
 
   const pct = 1 - left / (len * 60);
@@ -56,15 +75,15 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
         <div className="flex items-center gap-3">
           <div className="relative">
             <Avatar name={t.partner} color={partnerColor[mode]} size={44} />
-            {p.studyingNow && (
+            {studying && (
               <span className="absolute inset-0 rounded-full border-2 border-emerald-400" style={{ animation: 'mm-pulse-ring 1.6s ease-out infinite' }} />
             )}
           </div>
           <div className="flex-1">
-            <div className="font-extrabold">{p.studyingNow ? `${t.partner} is focusing` : `${t.partner} is resting`}</div>
-            <div className="text-xs font-semibold text-[var(--mm-soft)]">{p.studyingNow ? `${p.studyingFor} min in · join for company` : 'You can start and they’ll get a nudge'}</div>
+            <div className="font-extrabold">{studying ? `${t.partner} is focusing` : `${t.partner} is resting`}</div>
+            <div className="text-xs font-semibold text-[var(--mm-soft)]">{studying ? `${studyingFor} min in · join for company` : 'Start a session and they’ll see you studying'}</div>
           </div>
-          {p.studyingNow && (
+          {studying && (
             <motion.button
               whileTap={{ scale: 0.94 }}
               onClick={() => setTogether((x) => !x)}
@@ -125,8 +144,11 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
 
         <div className="mt-5">
           {running ? (
-            <button onClick={() => setRunning(false)} className="rounded-full bg-[var(--mm-primary-soft)] px-8 py-3 font-bold text-[var(--mm-primary-ink)]">
-              Pause
+            <button
+              onClick={() => stop(Math.floor((len * 60 - left) / 60))}
+              className="rounded-full bg-[var(--mm-primary-soft)] px-8 py-3 font-bold text-[var(--mm-primary-ink)]"
+            >
+              End session
             </button>
           ) : (
             <HoldButton
@@ -138,7 +160,7 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
               fillTextColor="#ffffff"
               doneLabel="Let's go!"
               resetAfter={600}
-              onHold={() => setRunning(true)}
+              onHold={start}
               glow
             >
               Hold to start
@@ -153,13 +175,13 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
           <div>
             <Label>Focused today</Label>
             <div className="mt-1 text-3xl font-extrabold">
-              <CountUp to={total} duration={1.2} /> <span className="text-base font-semibold text-[var(--mm-soft)]">min</span>
+              <CountUp to={data.myFocusToday} duration={1.2} /> <span className="text-base font-semibold text-[var(--mm-soft)]">min</span>
             </div>
           </div>
           <div className="text-right">
             <Label>{t.partner}</Label>
             <div className="mt-1 text-3xl font-extrabold" style={{ color: partnerColor[mode] }}>
-              <CountUp to={p.focusMin} duration={1.2} /> <span className="text-base font-semibold text-[var(--mm-soft)]">min</span>
+              <CountUp to={data.partnerFocusToday} duration={1.2} /> <span className="text-base font-semibold text-[var(--mm-soft)]">min</span>
             </div>
           </div>
         </div>

@@ -1,0 +1,15 @@
+# Roadmap
+
+| Release | What you get | Supabase | Gemini |
+|---|---|---|---|
+| **R0 · Prototype** ✅ | The whole look and flow, running on sample data | – | – |
+| **R1 · Foundation** ✅ code ready | Login (2 non-personal accounts), real tasks, focus sessions, check-ins (private by default), tracking that always works both ways, "seen" receipts, cheers, live "studying now", daily keep-alive | **Set up now** (SETUP.md) | – |
+| **R2 · Goal Coach** | Write a big goal → Momo asks 5–7 questions → phases → weekly targets → max 3 daily tasks fed into Today. A per-goal "share with partner" switch | new tables | **Add key here** |
+| **R3 · Plans that adapt** | Sunday letter with an auto-adjusted next week; a "Something changed" button that re-plans while keeping finished work (plan v1 → v2); nightly rhythm read (pg_cron); personal pep talks | cron job | weekly + replan |
+| **R4 · Momo's corner** | Private feelings check-in with a matching tool (breathing, grounding, brain-dump, rest, nudge), "Open when" letters (text), a question every 2–3 days | new tables | questions, pep talks |
+| **R5 · Polish** | Push notifications (iPhone: Add to Home Screen), offline support, final UI pass | – | – |
+
+## Gemini setup (at R2)
+1. Go to aistudio.google.com, then **Get API key** → **Create API key**.
+2. In Vercel → Environment Variables, add `GEMINI_API_KEY`. Keep it server-side only: **never** give it the `NEXT_PUBLIC_` prefix.
+3. The app calls Gemini only from its own server routes (`/api/coach/*`), with structured JSON output, so plans save straight into Supabase.

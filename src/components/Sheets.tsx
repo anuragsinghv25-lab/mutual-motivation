@@ -5,6 +5,7 @@ import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { motion } from 'motion/react';
 import SquishSwitch from './bits/SquishSwitch';
 import { THEMES, type Mode } from '@/lib/theme';
+import { useCouple } from '@/lib/store';
 
 const ENERGY = ['😴', '😕', '🙂', '😊', '🤩'];
 
@@ -14,6 +15,7 @@ export function CheckInSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode,
   const [line, setLine] = useState('');
   const [priv, setPriv] = useState(false);
   const [sent, setSent] = useState(false);
+  const data = useCouple();
 
   const close = (v: boolean) => {
     onOpenChange(v);
@@ -57,7 +59,11 @@ export function CheckInSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode,
               <SquishSwitch checked={priv} onChange={setPriv} trackColor="var(--mm-line)" trackOnColor="var(--mm-primary)" thumbColor="#fff" thumbOnColor="#fff" ariaLabel="Private" width={50} height={30} />
             </div>
             <button
-              onClick={() => energy !== null && setSent(true)}
+              onClick={() => {
+                if (energy === null) return;
+                void data.actions.saveCheckin({ energy, line: line.trim(), isPrivate: priv });
+                setSent(true);
+              }}
               className={`h-14 rounded-full text-lg font-bold text-white transition-opacity ${energy === null ? 'opacity-40' : ''} bg-[var(--mm-primary)]`}
             >
               Done for today

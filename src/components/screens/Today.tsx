@@ -3,13 +3,15 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Add01Icon, Moon02Icon, Coffee01Icon } from '@hugeicons/core-free-icons';
+import { Add01Icon, Moon02Icon, Coffee01Icon, Cancel01Icon, EyeIcon } from '@hugeicons/core-free-icons';
 import Mascot, { type MascotMood } from '../Mascot';
 import SpringCheck from '../bits/SpringCheck';
 import PulseHeart from '../bits/PulseHeart';
 import ClickSpark, { type ClickSparkHandle } from '../bits/ClickSpark';
 import { Card, Label, Avatar, World } from '../ui';
-import { sampleTasks, partnerToday, journeyDay, rhythms, type Rhythm, type Task } from '@/lib/data';
+import { rhythms, type Rhythm } from '@/lib/data';
+import { useCouple } from '@/lib/store';
+import { timeAgo } from '@/lib/supabase';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
 const moodFor: Record<Rhythm, MascotMood> = {
@@ -30,40 +32,23 @@ function greeting() {
 export default function Today({
   mode,
   rhythm,
-  tracking,
   onCheckIn,
 }: {
   mode: Exclude<Mode, 'neutral'>;
   rhythm: Rhythm;
-  tracking: boolean;
   onCheckIn: () => void;
 }) {
   const t = THEMES[mode];
-  const key = `mm-tasks-${mode}`;
-  // Only rendered after the intro (never during SSR), so localStorage is safe here.
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    try {
-      const saved = localStorage.getItem(key);
-      if (saved) return JSON.parse(saved) as Task[];
-    } catch {}
-    return sampleTasks[mode];
-  });
+  const data = useCouple();
+  const tasks = data.myTasks;
   const [draft, setDraft] = useState('');
   const [minimum, setMinimum] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
   const sparkRef = useRef<ClickSparkHandle>(null);
-  const partner = partnerToday[mode];
-
-  const save = (next: Task[]) => {
-    setTasks(next);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {}
-  };
 
   const toggle = (id: string, done: boolean) => {
     const next = tasks.map((x) => (x.id === id ? { ...x, done } : x));
-    save(next);
+    void data.actions.toggleTask(id, done);
     if (done && next.every((x) => x.done)) {
       setCelebrate(true);
       sparkRef.current?.spark();
@@ -73,11 +58,12 @@ export default function Today({
 
   const add = () => {
     if (!draft.trim() || tasks.length >= 3) return;
-    save([...tasks, { id: `t${Date.now()}`, text: draft.trim(), done: false }]);
+    void data.actions.addTask(draft.trim());
     setDraft('');
   };
 
   const doneCount = tasks.filter((x) => x.done).length;
+  const partnerDone = data.partnerTasks.filter((x) => x.done).length;
   const r = rhythms[rhythm];
 
   return (
@@ -105,7 +91,7 @@ export default function Today({
           <div>
             <Label>Your journey</Label>
             <div className="mt-1 text-2xl font-extrabold">
-              Day {journeyDay[mode]} <span className="text-base font-semibold text-[var(--mm-soft)]">/ {journeyDay.total}</span>
+              Day {data.journeyDay} <span className="text-base font-semibold text-[var(--mm-soft)]">/ {data.journeyTotal}</span>
             </div>
           </div>
           <div className="text-right text-xs font-semibold text-[var(--mm-soft)]">
@@ -113,7 +99,7 @@ export default function Today({
             <br />is growing
           </div>
         </div>
-        <World mode={mode} day={journeyDay[mode]} total={journeyDay.total} />
+        <World mode={mode} day={data.journeyDay} total={data.journeyTotal} />
       </Card>
 
       {/* Tasks */}
@@ -145,9 +131,12 @@ export default function Today({
             </motion.div>
           ) : (
             <motion.div key="full" className="flex flex-col gap-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+              {tasks.length === 0 && (
+                <p className="text-sm text-[var(--mm-soft)]">What are today&apos;s 3 tiny steps?</p>
+              )}
               {tasks.map((x) => (
+                <div key={x.id} className="group flex items-center justify-between gap-2">
                 <SpringCheck
-                  key={x.id}
                   label={x.text}
                   checked={x.done}
                   onChange={(d) => toggle(x.id, d)}
@@ -158,6 +147,16 @@ export default function Today({
                   boxSize={26}
                   boxRadius={mode === 'her' ? 9 : 6}
                 />
+                {!x.done && (
+                  <button
+                    onClick={() => void data.actions.removeTask(x.id)}
+                    aria-label={`Remove ${x.text}`}
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--mm-soft)] opacity-40 hover:opacity-100"
+                  >
+                    <HugeiconsIcon icon={Cancel01Icon} size={14} />
+                  </button>
+                )}
+                </div>
               ))}
               {tasks.length < 3 && (
                 <div className="flex items-center gap-2">
@@ -189,28 +188,49 @@ export default function Today({
             </motion.div>
           )}
         </AnimatePresence>
+
+        {(data.seenByPartnerAt || data.cheersToday > 0) && data.tracking && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--mm-line)] pt-3 text-xs font-semibold text-[var(--mm-soft)]">
+            {data.seenByPartnerAt && (
+              <span className="flex items-center gap-1">
+                <HugeiconsIcon icon={EyeIcon} size={14} /> {t.partner} saw your day · {timeAgo(data.seenByPartnerAt)}
+              </span>
+            )}
+            {data.cheersToday > 0 && <span>💗 {data.cheersToday} cheer{data.cheersToday > 1 ? 's' : ''} today</span>}
+          </div>
+        )}
       </Card>
 
       {/* Partner */}
       <Card delay={0.15}>
-        {tracking ? (
+        {data.tracking ? (
           <div className="flex items-start gap-3">
             <div className="relative">
               <Avatar name={t.partner} color={partnerColor[mode]} size={44} />
-              {partner.studyingNow && (
+              {data.partnerStudying && (
                 <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-[var(--mm-card)] bg-emerald-400" />
               )}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between">
                 <div className="font-extrabold">{t.partner}</div>
-                <PulseHeart likedColor={partnerColor[mode]} pillColor="var(--mm-primary-soft)" textColor="var(--mm-ink)" size={34} count={2} label="Cheer" />
+                <PulseHeart
+                  likedColor={partnerColor[mode]}
+                  pillColor="var(--mm-primary-soft)"
+                  textColor="var(--mm-ink)"
+                  size={34}
+                  showCount={false}
+                  label={`Cheer ${t.partner}`}
+                  onChange={(liked) => liked && void data.actions.cheer()}
+                />
               </div>
               <div className="text-xs font-semibold text-[var(--mm-soft)]">
-                {partner.tasksDone}/{partner.tasksTotal} tasks · {partner.focusMin}m focus
-                {partner.studyingNow && <span className="text-emerald-500"> · studying now</span>}
+                {partnerDone}/{data.partnerTasks.length} tasks · {data.partnerFocusToday}m focus
+                {data.partnerStudying && <span className="text-emerald-500"> · studying now</span>}
               </div>
-              <div className="mt-2 rounded-2xl bg-[var(--mm-primary-soft)] px-3 py-2 text-sm">“{partner.note}”</div>
+              {data.partnerCheckin?.line && (
+                <div className="mt-2 rounded-2xl bg-[var(--mm-primary-soft)] px-3 py-2 text-sm">“{data.partnerCheckin.line}”</div>
+              )}
             </div>
           </div>
         ) : (
