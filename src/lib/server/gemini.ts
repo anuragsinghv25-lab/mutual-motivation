@@ -81,11 +81,14 @@ export async function askJson<T>(opts: {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
   };
+  // responseMimeType + responseJsonSchema is what the live API accepts today;
+  // the newer responseFormat shape is kept as a fallback.
   const formats = [
-    (extra: object) => ({ generationConfig: { ...extra, responseFormat: { text: { mimeType: 'application/json', schema } } } }),
     (extra: object) => ({ generationConfig: { ...extra, responseMimeType: 'application/json', responseJsonSchema: schema } }),
+    (extra: object) => ({ generationConfig: { ...extra, responseFormat: { text: { mimeType: 'application/json', schema } } } }),
   ];
   const order = memory.format === 1 ? [1, 0] : [0, 1];
+  const retried = new Set<string>();
   const thinkingOptions = memory.thinking === false ? [false] : [true, false];
 
   const key = smart ? 'smart' : 'fast';
@@ -133,7 +136,12 @@ export async function askJson<T>(opts: {
           continue modelLoop; // maybe it wants the other schema format
         }
         if (res.status === 401 || res.status === 403) throw new Error(`Gemini key rejected (${res.status})`);
-        break modelLoop; // 404 unknown model, 429 busy, 5xx → next model
+        if ((res.status === 503 || res.status === 429) && !retried.has(model) && budgetMs - (Date.now() - started) > 20_000) {
+          retried.add(model); // busy → one quick retry of the same model before falling back
+          await new Promise((r) => setTimeout(r, 1500));
+          continue;
+        }
+        break modelLoop; // 404 unknown model, still busy, 5xx → next model
       }
     }
   }
