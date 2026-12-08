@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import SoftAurora from './bits/SoftAurora';
-import { LoadingScreen, GreetScreen, JourneyScreen, LoginScreen, SetupPinScreen, RecoveryCodeScreen, ForgotPinScreen } from './Intro';
+import { LoadingScreen, GreetScreen, JourneyScreen, LoginScreen, SetupPinScreen, RecoveryCodeScreen, ForgotPinScreen, OwnerResetScreen } from './Intro';
 import BottomNav, { type Tab } from './BottomNav';
 import Today from './screens/Today';
 import Focus from './screens/Focus';
@@ -11,12 +11,13 @@ import Together from './screens/Together';
 import Comfort from './screens/Comfort';
 import { CheckInSheet, FeedbackSheet, AccountSheet } from './Sheets';
 import { AccessPrompt } from './Access';
+import { SecurityNotice, useSecurityEvents } from './Security';
 import { THEMES, type Mode } from '@/lib/theme';
 import type { Rhythm } from '@/lib/data';
 import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
 import { CoupleProvider, type Side } from '@/lib/store';
 
-type Phase = 'loading' | 'greet' | 'login' | 'setup' | 'code' | 'forgot' | 'journey' | 'app';
+type Phase = 'loading' | 'greet' | 'login' | 'setup' | 'code' | 'forgot' | 'reset' | 'journey' | 'app';
 
 /** Looks up the signed-in user's side and whether they've seen the intro. */
 async function loadProfile(userId: string): Promise<{ side: Side; onboarded: boolean } | null> {
@@ -40,6 +41,7 @@ async function savePin(pin: string): Promise<string | null> {
   if (!supabase) return 'Not connected';
   const { error } = await supabase.auth.updateUser({ password: pin });
   if (error) return /different/i.test(error.message) ? 'That’s your current PIN — pick a new one.' : 'Couldn’t save that PIN. Try another?';
+  await supabase.rpc('log_pin_changed');
   return null;
 }
 
@@ -54,6 +56,7 @@ export default function App() {
   const [account, setAccount] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [pendingPin, setPendingPin] = useState<string | null>(null);
+  const securityEvents = useSecurityEvents(phase === 'app' ? userId : null);
 
   // Mode tokens live on <html> so portalled sheets pick them up too.
   useEffect(() => {
@@ -109,6 +112,15 @@ export default function App() {
 
   const recover = async (code: string, pin: string) => {
     const res = await authApi('recover', { side: mode, code, pin });
+    if (res.error || !res.recoveryCode) return res.error ?? 'Couldn’t reset the PIN';
+    setPendingPin(pin);
+    setRecoveryCode(res.recoveryCode);
+    setPhase('code');
+    return null;
+  };
+
+  const ownerReset = async (token: string, pin: string) => {
+    const res = await authApi('reset', { side: mode, token, pin });
     if (res.error || !res.recoveryCode) return res.error ?? 'Couldn’t reset the PIN';
     setPendingPin(pin);
     setRecoveryCode(res.recoveryCode);
@@ -194,7 +206,10 @@ export default function App() {
           {phase === 'code' && user && recoveryCode && (
             <RecoveryCodeScreen key="code" mode={user} code={recoveryCode} onDone={() => void afterCode()} />
           )}
-          {phase === 'forgot' && user && <ForgotPinScreen key="forgot" mode={user} onRecover={recover} onBack={() => setPhase('login')} />}
+          {phase === 'forgot' && user && (
+            <ForgotPinScreen key="forgot" mode={user} onRecover={recover} onBack={() => setPhase('login')} onLostCode={() => setPhase('reset')} />
+          )}
+          {phase === 'reset' && user && <OwnerResetScreen key="reset" mode={user} onReset={ownerReset} onBack={() => setPhase('forgot')} />}
           {phase === 'journey' && user && (
             <motion.div key="journey" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <JourneyScreen mode={user} onDone={() => void finishJourney()} />
@@ -226,6 +241,8 @@ export default function App() {
                   </button>
                 </div>
 
+                {userId && <SecurityNotice events={securityEvents} userId={userId} />}
+
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={`${tab}-${mode}`}
@@ -247,7 +264,7 @@ export default function App() {
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
                 <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />
                 {isLive && (
-                  <AccountSheet mode={user} open={account} onOpenChange={setAccount} onChangePin={savePin} onSignOut={() => void signOut()} />
+                  <AccountSheet mode={user} events={securityEvents} open={account} onOpenChange={setAccount} onChangePin={savePin} onSignOut={() => void signOut()} />
                 )}
               </motion.div>
             </CoupleProvider>

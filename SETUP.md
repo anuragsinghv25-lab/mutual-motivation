@@ -25,11 +25,27 @@ The logins use `neha@example.com` / `anurag@example.com` behind the scenes. That
 
 **Forgot PIN:** tap **Forgot PIN?** on the PIN screen, type the recovery code, and choose a new PIN. You get a fresh recovery code, and the old one stops working.
 
-**Lost both the PIN and the recovery code?** In **SQL Editor**, run this for that person (here Neha):
-```sql
-update public.profiles set pin_set = false where side = 'her';
-```
-Next time she opens the app, it asks her to choose a new PIN, as on day one. All her data stays, and you still never learn the new PIN.
+**Lost both the PIN and the recovery code?** Use a one-time reset code. All data is kept.
+1. On the PIN screen, tap **Forgot PIN? → Lost your recovery code too?**
+2. Anurag (the Supabase owner) logs in to Supabase, opens **SQL Editor**, and runs:
+   ```sql
+   select public.issue_reset('her');   -- or 'him' for himself
+   ```
+   This returns a 16-character code like `2VPT-BN9Z-RY7E-8U9A`.
+3. He passes the code on (a call or in person is best). Neha types it, chooses a new PIN, and gets a new recovery code.
+
+How the reset code stays safe:
+- **Only the Supabase owner can create one.** It works from the SQL Editor (behind your Supabase login) and cannot be called from the app or the internet.
+- **Single use, 30 minutes:** it stops working after one use or after 30 minutes, whichever comes first.
+- **5 wrong tries → 15-minute lockout.** The same applies to recovery codes.
+- **Only a hash is stored**, never the code itself, never any PIN.
+- **Nothing is deleted:** all tasks, check-ins and history stay.
+- **Every PIN event is logged** and shown to that person under **⚙︎ → PIN activity**. If a reset code is created for someone, the app tells them on their next visit, so nobody can quietly take over the other's account.
+
+**Protect the "protected environment":** whoever controls these three accounts controls the app, so turn on two-factor authentication on each:
+- Supabase (Account → Security → Multi-factor authentication)
+- Vercel (Account Settings → Authentication)
+- GitHub (Settings → Password and authentication)
 
 ⚠️ Set up both PINs **soon after deploying**. Until a PIN is set, anyone who has the link could set it first.
 If that ever happens, you'd notice because your real PIN wouldn't work; then run the SQL above.

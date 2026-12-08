@@ -40,3 +40,43 @@ export function hashCode(code: string) {
 export function bad(message: string, status = 400) {
   return Response.json({ error: message }, { status });
 }
+
+/** Same hash the database uses for owner-issued reset codes (see issue_reset in the SQL). */
+export function hashResetCode(code: string) {
+  const normal = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return createHash('sha256').update(`tiny-steps-reset:${normal}`).digest('hex');
+}
+
+type Admin = NonNullable<ReturnType<typeof admin>>;
+const MAX_FAILURES = 5;
+const WINDOW_MS = 15 * 60_000;
+
+/** Returns true if this side is locked out for this kind of code right now. */
+export async function isLocked(sb: Admin, side: Side, kind: string) {
+  const { data } = await sb.from('auth_throttle').select('failures, window_start').eq('side', side).eq('kind', kind).maybeSingle();
+  if (!data) return false;
+  const fresh = Date.now() - Date.parse(data.window_start) < WINDOW_MS;
+  return fresh && data.failures >= MAX_FAILURES;
+}
+
+export async function recordFailure(sb: Admin, side: Side, kind: string) {
+  const { data } = await sb.from('auth_throttle').select('failures, window_start').eq('side', side).eq('kind', kind).maybeSingle();
+  const fresh = data && Date.now() - Date.parse(data.window_start) < WINDOW_MS;
+  await sb.from('auth_throttle').upsert({
+    side,
+    kind,
+    failures: fresh ? data.failures + 1 : 1,
+    window_start: fresh ? data.window_start : new Date().toISOString(),
+  });
+  await new Promise((r) => setTimeout(r, 800)); // slow down guessing
+}
+
+export async function clearFailures(sb: Admin, side: Side, kind: string) {
+  await sb.from('auth_throttle').delete().eq('side', side).eq('kind', kind);
+}
+
+export async function logEvent(sb: Admin, side: Side, kind: 'pin_set' | 'pin_recovered' | 'pin_owner_reset') {
+  await sb.from('security_events').insert({ side, kind });
+}
+
+export const LOCKED_MESSAGE = 'Too many tries. Please wait 15 minutes and try again.';

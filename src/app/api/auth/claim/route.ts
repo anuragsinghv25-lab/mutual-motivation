@@ -1,6 +1,6 @@
 // First time only: the person chooses their own PIN. Nobody else ever sees it.
 // Returns a one-time recovery code that only they keep.
-import { admin, parseSide, isPin, bad, EMAIL, newRecoveryCode, hashCode } from '@/lib/server/admin';
+import { admin, parseSide, isPin, bad, EMAIL, newRecoveryCode, hashCode, logEvent } from '@/lib/server/admin';
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
@@ -26,5 +26,6 @@ export async function POST(request: Request) {
   const code = newRecoveryCode();
   await sb.from('recovery_codes').upsert({ side, code_hash: hashCode(code), created_at: new Date().toISOString() });
   await sb.from('profiles').update({ pin_set: true }).eq('side', side);
+  await logEvent(sb, side, 'pin_set');
   return Response.json({ ok: true, recoveryCode: code });
 }

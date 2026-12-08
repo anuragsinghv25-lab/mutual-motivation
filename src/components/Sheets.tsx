@@ -5,6 +5,7 @@ import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { motion } from 'motion/react';
 import SquishSwitch from './bits/SquishSwitch';
 import { ChoosePin } from './Pin';
+import { EVENT_LABEL, fmt, type SecurityEvent } from './Security';
 import { THEMES, type Mode } from '@/lib/theme';
 import { useCouple } from '@/lib/store';
 
@@ -148,12 +149,14 @@ export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode
 /** You: change PIN, sign out. */
 export function AccountSheet({
   mode,
+  events,
   open,
   onOpenChange,
   onChangePin,
   onSignOut,
 }: {
   mode: Exclude<Mode, 'neutral'>;
+  events: SecurityEvent[];
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onChangePin: (pin: string) => Promise<string | null>;
@@ -177,6 +180,19 @@ export function AccountSheet({
             <button onClick={onSignOut} className="h-14 rounded-2xl bg-[var(--mm-primary-soft)] text-left px-4 font-bold text-[var(--mm-primary-ink)]">
               👋 Sign out
             </button>
+            {events.length > 0 && (
+              <div className="mt-2">
+                <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--mm-soft)]">PIN activity · only you see this</div>
+                <ul className="flex flex-col gap-1 text-xs text-[var(--mm-soft)]">
+                  {events.map((e) => (
+                    <li key={e.id} className="flex justify-between gap-3">
+                      <span>{EVENT_LABEL[e.kind]}</span>
+                      <span className="shrink-0">{fmt(e.created_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </>
         )}
         {view === 'pin' && (

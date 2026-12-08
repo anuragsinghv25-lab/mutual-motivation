@@ -202,6 +202,80 @@ insert into public.profiles (id, side, display_name)
   select id, 'him', 'Anurag' from auth.users where email = 'anurag@example.com'
   on conflict do nothing;
 
+-- ───────────────────────── PIN safety net ─────────────────────────
+-- If someone forgets BOTH their PIN and their recovery code, the Supabase owner
+-- creates a one-time reset code in the SQL Editor:
+--     select public.issue_reset('her');   -- or 'him'
+-- It works once, for 30 minutes. The person types it in the app and chooses a
+-- new PIN. No data is touched, and the owner never learns the new PIN.
+-- Every PIN event is logged and shown to the account's own person in the app.
+
+create extension if not exists pgcrypto with schema extensions;
+
+create table if not exists public.reset_tokens (
+  side       text primary key check (side in ('her', 'him')),
+  token_hash text not null,
+  expires_at timestamptz not null,
+  used_at    timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.reset_tokens enable row level security;
+revoke all on public.reset_tokens from anon, authenticated;
+
+-- Failed-attempt counter for recovery/reset codes (5 tries per 15 minutes).
+create table if not exists public.auth_throttle (
+  side         text not null check (side in ('her', 'him')),
+  kind         text not null,
+  failures     int not null default 0,
+  window_start timestamptz not null default now(),
+  primary key (side, kind)
+);
+alter table public.auth_throttle enable row level security;
+revoke all on public.auth_throttle from anon, authenticated;
+
+create table if not exists public.security_events (
+  id         bigint generated always as identity primary key,
+  side       text not null check (side in ('her', 'him')),
+  kind       text not null check (kind in ('pin_set', 'pin_changed', 'pin_recovered', 'pin_owner_reset', 'reset_code_issued')),
+  created_at timestamptz not null default now()
+);
+alter table public.security_events enable row level security;
+revoke insert, update, delete on public.security_events from anon, authenticated;
+drop policy if exists "see my own security events" on public.security_events;
+create policy "see my own security events" on public.security_events
+  for select to authenticated using (side = (select p.side from public.profiles p where p.id = auth.uid()));
+
+-- Owner-only: create a one-time reset code. Not callable from the app at all.
+create or replace function public.issue_reset(p_side text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  alphabet text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  raw text := '';
+  bytes bytea := extensions.gen_random_bytes(16);
+  i int;
+begin
+  if p_side not in ('her', 'him') then raise exception 'side must be her or him'; end if;
+  for i in 0..15 loop
+    raw := raw || substr(alphabet, 1 + (get_byte(bytes, i) % length(alphabet)), 1);
+  end loop;
+  insert into public.reset_tokens (side, token_hash, expires_at, used_at, created_at)
+  values (p_side, encode(extensions.digest('tiny-steps-reset:' || raw, 'sha256'), 'hex'), now() + interval '30 minutes', null, now())
+  on conflict (side) do update
+    set token_hash = excluded.token_hash, expires_at = excluded.expires_at, used_at = null, created_at = now();
+  insert into public.security_events (side, kind) values (p_side, 'reset_code_issued');
+  return substr(raw, 1, 4) || '-' || substr(raw, 5, 4) || '-' || substr(raw, 9, 4) || '-' || substr(raw, 13, 4);
+end $$;
+revoke execute on function public.issue_reset(text) from public, anon, authenticated;
+
+-- Called by the app after "Change my PIN" so the change shows in the log.
+create or replace function public.log_pin_changed() returns void
+language sql security definer set search_path = public as $$
+  insert into public.security_events (side, kind)
+  select side, 'pin_changed' from public.profiles where id = auth.uid()
+$$;
+revoke execute on function public.log_pin_changed() from public, anon;
+grant execute on function public.log_pin_changed() to authenticated;
+
 -- Keep-alive for the free plan (called daily by Vercel Cron).
 create or replace function public.ping() returns int
 language sql stable security definer set search_path = public as $$

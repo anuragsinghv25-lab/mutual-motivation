@@ -329,10 +329,12 @@ export function ForgotPinScreen({
   mode,
   onBack,
   onRecover,
+  onLostCode,
 }: {
   mode: Exclude<Mode, 'neutral'>;
   onBack: () => void;
   onRecover: (code: string, pin: string) => Promise<string | null>;
+  onLostCode: () => void;
 }) {
   const [code, setCode] = useState('');
   const [ready, setReady] = useState(false);
@@ -358,6 +360,9 @@ export function ForgotPinScreen({
           >
             Next
           </button>
+          <button onClick={onLostCode} className="mt-4 text-sm font-semibold text-[var(--mm-primary-ink)]">
+            Lost your recovery code too?
+          </button>
         </div>
       ) : (
         <div className="mt-4">
@@ -373,6 +378,69 @@ export function ForgotPinScreen({
       )}
       <button onClick={onBack} className="mt-6 text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
         Back to login
+      </button>
+    </motion.div>
+  );
+}
+
+/* ---------------- Last resort: owner-issued one-time reset code ---------------- */
+
+export function OwnerResetScreen({
+  mode,
+  onBack,
+  onReset,
+}: {
+  mode: Exclude<Mode, 'neutral'>;
+  onBack: () => void;
+  onReset: (token: string, pin: string) => Promise<string | null>;
+}) {
+  const [token, setToken] = useState('');
+  const [ready, setReady] = useState(false);
+  const clean = token.replace(/[^A-Z0-9]/g, '');
+  const isOwner = mode === 'him';
+  return (
+    <motion.div className="flex flex-1 flex-col items-center justify-center px-6 py-6" exit={{ opacity: 0 }}>
+      <Mascot mode={mode} mood="hug" size={90} />
+      {!ready ? (
+        <div className="mt-4 flex w-full max-w-[330px] flex-col items-center text-center">
+          <div className="text-xl font-extrabold">One-time reset code</div>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--mm-soft)]">
+            {isOwner ? (
+              <>In Supabase, open <b>SQL Editor</b> and run <code className="rounded bg-[var(--mm-primary-soft)] px-1">select public.issue_reset(&apos;him&apos;);</code> Then type the code here.</>
+            ) : (
+              <>Ask {THEMES[mode].partner} to create a reset code for you. It works <b>once</b>, for <b>30 minutes</b>. You choose your new PIN yourself, and nobody else ever sees it.</>
+            )}
+          </p>
+          <input
+            value={token}
+            onChange={(e) => setToken(e.target.value.toUpperCase())}
+            placeholder="XXXX-XXXX-XXXX-XXXX"
+            autoCapitalize="characters"
+            autoComplete="off"
+            className="mt-5 h-14 w-full rounded-2xl bg-[var(--mm-primary-soft)] text-center font-mono text-lg tracking-[0.12em] outline-none placeholder:text-[var(--mm-soft)]"
+          />
+          <button
+            disabled={clean.length !== 16}
+            onClick={() => setReady(true)}
+            className="mt-4 h-12 w-full rounded-full bg-[var(--mm-primary)] font-bold text-white disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <ChoosePin
+            title="Choose a new PIN"
+            onSave={async (pin) => {
+              const err = await onReset(token, pin);
+              if (err) setReady(false);
+              return err;
+            }}
+          />
+        </div>
+      )}
+      <button onClick={onBack} className="mt-6 text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
+        Back
       </button>
     </motion.div>
   );
