@@ -1,0 +1,9 @@
+{
+  "name": "tiny steps",
+  "short_name": "tiny steps",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF5F9",
+  "theme_color": "#FFF5F9",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

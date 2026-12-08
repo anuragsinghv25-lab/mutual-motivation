@@ -1,0 +1,132 @@
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
+@import '@astryxdesign/theme-neutral/fonts.css';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+@import '@astryxdesign/core/tailwind-theme.css';
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* Mode tokens (--mm-*) are set on <html> by App (see lib/theme.ts).
+   Astryx tokens point at them so Astryx sheets follow the mode too. */
+:root {
+  --font-rounded: 'Nunito Variable';
+  --font-geo: 'Space Grotesk Variable';
+}
+
+:root,
+[data-astryx-theme] {
+  --color-background-surface: var(--mm-card, #fff);
+  --color-background-card: var(--mm-card, #fff);
+  --color-background-body: var(--mm-bg, #fdf7f4);
+  --color-text-primary: var(--mm-ink, #3b2f3a);
+  --color-text-secondary: var(--mm-soft, #8e7f8a);
+  --color-border: var(--mm-line, rgba(0, 0, 0, 0.08));
+}
+
+.mm-root {
+  color: var(--mm-ink);
+  background: var(--mm-bg);
+  font-family: var(--mm-font), ui-rounded, system-ui, sans-serif;
+  transition: background-color 0.8s ease, color 0.6s ease;
+}
+
+html,
+body {
+  height: 100%;
+  background: #fdf7f4;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mm-glass {
+  background: var(--mm-surface);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--mm-line);
+}
+
+.mm-card {
+  background: var(--mm-card);
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-radius);
+  box-shadow: var(--mm-shadow);
+}
+
+.mm-chip {
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--mm-primary-soft);
+  color: var(--mm-primary-ink);
+}
+
+.mm-scroll::-webkit-scrollbar {
+  display: none;
+}
+.mm-scroll {
+  scrollbar-width: none;
+}
+
+@keyframes mm-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes mm-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes mm-wave {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-22deg);
+  }
+  75% {
+    transform: rotate(14deg);
+  }
+}
+@keyframes mm-sway {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes mm-pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

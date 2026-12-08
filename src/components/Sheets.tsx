@@ -1,0 +1,139 @@
+'use client';
+
+import { useState } from 'react';
+import { BottomSheet } from '@astryxdesign/core/BottomSheet';
+import { motion } from 'motion/react';
+import SquishSwitch from './bits/SquishSwitch';
+import { THEMES, type Mode } from '@/lib/theme';
+
+const ENERGY = ['😴', '😕', '🙂', '😊', '🤩'];
+
+/** Night check-in: energy tap + one line + optional private toggle. */
+export function CheckInSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode, 'neutral'>; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [energy, setEnergy] = useState<number | null>(null);
+  const [line, setLine] = useState('');
+  const [priv, setPriv] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  const close = (v: boolean) => {
+    onOpenChange(v);
+    if (!v) setTimeout(() => setSent(false), 300);
+  };
+
+  return (
+    <BottomSheet isOpen={open} onOpenChange={close} label="Night check-in" height="hug">
+      <div className="mm-root flex flex-col gap-5 rounded-t-3xl px-1 pb-4" style={{ background: 'transparent' }}>
+        {sent ? (
+          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="py-8 text-center">
+            <div className="text-5xl">🌙</div>
+            <div className="mt-3 text-xl font-extrabold">Sleep well, {THEMES[mode].user}</div>
+            <div className="mt-1 text-sm text-[var(--mm-soft)]">{priv ? 'Saved just for you.' : `${THEMES[mode].partner} will see it in the morning.`}</div>
+          </motion.div>
+        ) : (
+          <>
+            <div className="text-xl font-extrabold">How was today?</div>
+            <div className="flex justify-between">
+              {ENERGY.map((e, k) => (
+                <motion.button
+                  key={k}
+                  whileTap={{ scale: 0.85 }}
+                  onClick={() => setEnergy(k)}
+                  className={`grid h-14 w-14 place-items-center rounded-2xl text-2xl transition-all ${
+                    energy === k ? 'scale-110 bg-[var(--mm-primary)]' : 'bg-[var(--mm-primary-soft)]'
+                  }`}
+                >
+                  {e}
+                </motion.button>
+              ))}
+            </div>
+            <input
+              value={line}
+              onChange={(e) => setLine(e.target.value)}
+              placeholder="One thing I learned today…"
+              className="h-12 rounded-2xl bg-[var(--mm-primary-soft)] px-4 text-[15px] outline-none placeholder:text-[var(--mm-soft)]"
+            />
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-[var(--mm-soft)]">Just for me</span>
+              <SquishSwitch checked={priv} onChange={setPriv} trackColor="var(--mm-line)" trackOnColor="var(--mm-primary)" thumbColor="#fff" thumbOnColor="#fff" ariaLabel="Private" width={50} height={30} />
+            </div>
+            <button
+              onClick={() => energy !== null && setSent(true)}
+              className={`h-14 rounded-full text-lg font-bold text-white transition-opacity ${energy === null ? 'opacity-40' : ''} bg-[var(--mm-primary)]`}
+            >
+              Done for today
+            </button>
+          </>
+        )}
+      </div>
+    </BottomSheet>
+  );
+}
+
+const FAVS = ['Momo 🐣', 'Colours', 'Tracking', 'Focus timer', 'Questions', 'Hug button', 'Journey'];
+
+/** Prototype review: she rates it and sends the answers on WhatsApp. */
+export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode, 'neutral'>; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [feel, setFeel] = useState<number | null>(null);
+  const [favs, setFavs] = useState<string[]>([]);
+  const [change, setChange] = useState('');
+
+  const send = () => {
+    const msg = [
+      `Review of our app ✨ (${THEMES[mode].user})`,
+      `Feeling: ${feel !== null ? ENERGY[feel] : '—'}`,
+      `Loved: ${favs.join(', ') || '—'}`,
+      `Change: ${change || '—'}`,
+    ].join('\n');
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  return (
+    <BottomSheet isOpen={open} onOpenChange={onOpenChange} label="Review" height="hug">
+      <div className="mm-root flex flex-col gap-5 px-1 pb-4" style={{ background: 'transparent' }}>
+        <div>
+          <div className="text-xl font-extrabold">How does it feel?</div>
+          <div className="text-sm text-[var(--mm-soft)]">This is a first look — be honest!</div>
+        </div>
+        <div className="flex justify-between">
+          {ENERGY.map((e, k) => (
+            <motion.button
+              key={k}
+              whileTap={{ scale: 0.85 }}
+              onClick={() => setFeel(k)}
+              className={`grid h-14 w-14 place-items-center rounded-2xl text-2xl ${feel === k ? 'bg-[var(--mm-primary)]' : 'bg-[var(--mm-primary-soft)]'}`}
+            >
+              {e}
+            </motion.button>
+          ))}
+        </div>
+        <div>
+          <div className="mb-2 text-sm font-bold">What did you like?</div>
+          <div className="flex flex-wrap gap-2">
+            {FAVS.map((f) => {
+              const on = favs.includes(f);
+              return (
+                <button
+                  key={f}
+                  onClick={() => setFavs(on ? favs.filter((x) => x !== f) : [...favs, f])}
+                  className={`rounded-full px-3 py-1.5 text-sm font-bold ${on ? 'bg-[var(--mm-primary)] text-white' : 'bg-[var(--mm-primary-soft)] text-[var(--mm-primary-ink)]'}`}
+                >
+                  {f}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <textarea
+          value={change}
+          onChange={(e) => setChange(e.target.value)}
+          rows={2}
+          placeholder="Anything you'd change?"
+          className="resize-none rounded-2xl bg-[var(--mm-primary-soft)] px-4 py-3 text-[15px] outline-none placeholder:text-[var(--mm-soft)]"
+        />
+        <button onClick={send} className="h-14 rounded-full bg-[#25D366] text-lg font-bold text-white">
+          Send on WhatsApp
+        </button>
+      </div>
+    </BottomSheet>
+  );
+}
