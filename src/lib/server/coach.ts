@@ -1,5 +1,6 @@
 import 'server-only';
 import { admin } from './admin';
+import { playbookFor, type Playbook } from './playbooks';
 
 // ───────────────────────── who is calling ─────────────────────────
 
@@ -43,6 +44,14 @@ export interface PlanTask {
   day: number; // 1–7 within the week
   title: string;
   minutes: number;
+  track?: string; // e.g. Skills, Resume & LinkedIn, Applications
+}
+
+export interface GapAnalysis {
+  headline: string;
+  strengths: string[];
+  gaps: { area: string; now: string; needed: string; how: string }[];
+  first_focus: string;
 }
 
 export interface PlanDraft {
@@ -110,8 +119,9 @@ const planProps = {
         day: { type: 'integer' },
         title: { type: 'string' },
         minutes: { type: 'integer' },
+        track: { type: 'string' },
       },
-      required: ['week', 'day', 'title', 'minutes'],
+      required: ['week', 'day', 'title', 'minutes', 'track'],
     },
   },
 };
@@ -151,13 +161,66 @@ Rules:
 - Use the person's own words from their answers when explaining "why", so it feels personal.
 - Never give medical, legal or financial guarantees. Encourage, don't pressure.`;
 
-export function questionsPrompt(goal: string) {
-  return `The person's long-term goal: "${goal}"
+export const extraQuestionsSchema = {
+  type: 'object',
+  properties: {
+    type: { type: 'string', enum: ['job_switch', 'exam', 'skill', 'project', 'habit', 'general'] },
+    questions: questionsSchema.properties.questions,
+  },
+  required: ['type', 'questions'],
+};
 
-Ask 4 to 6 short questions that a great coach would need answered to build a realistic week-by-week plan for THIS goal.
-Cover, where relevant: what success looks like exactly, current level / skills they already have, gaps or weak spots, resources they already have, what has stopped them before, preferences (e.g. study style).
-Do NOT ask about hours per week or deadline — the app asks those separately.
-Each question gets 3–5 tappable answer options (short) and "multi": true if several can apply. The person can also type their own answer.`;
+/** Round 1: confirm the goal type and add up to 3 goal-specific questions the playbook doesn't cover. */
+export function classifyPrompt(goal: string, guess: string, core: string[]) {
+  return `The person's long-term goal: "${goal}"
+Goal types: job_switch, exam, skill, project, habit, general. My guess: ${guess}.
+1. "type": the best goal type.
+2. "questions": 0–3 extra short questions specific to THIS goal that are NOT already covered by these standard questions:
+${core.map((q) => `   - ${q}`).join('\n')}
+Do not ask about hours per week or deadline. Each question gets 3–5 short tappable options; "multi": true if several can apply.`;
+}
+
+/** Round 2: dig into the gaps their answers revealed. */
+export function followupPrompt(goal: string, pb: Playbook, answers: { question: string; answer: string }[]) {
+  return `Goal: "${goal}" (${pb.label}).
+Their answers so far:
+${answers.map((a) => `- ${a.question} → ${a.answer}`).join('\n')}
+
+How a great coach finds the gap: ${pb.gapLens}
+
+Ask 2–4 sharp follow-up questions that dig into the weak spots or unclear parts of THESE answers (e.g. if they said SQL is weak: which parts — joins, aggregations, window functions?). Don't repeat anything already answered. Don't ask about hours or deadline. 3–5 short tappable options each; "multi" when several can apply.`;
+}
+
+export const analysisSchema = {
+  type: 'object',
+  properties: {
+    headline: { type: 'string' },
+    strengths: { type: 'array', items: { type: 'string' } },
+    gaps: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { area: { type: 'string' }, now: { type: 'string' }, needed: { type: 'string' }, how: { type: 'string' } },
+        required: ['area', 'now', 'needed', 'how'],
+      },
+    },
+    first_focus: { type: 'string' },
+  },
+  required: ['headline', 'strengths', 'gaps', 'first_focus'],
+};
+
+export function analysisPrompt(goal: string, pb: Playbook, answers: { question: string; answer: string }[]) {
+  return `Goal: "${goal}" (${pb.label}).
+Their answers:
+${answers.map((a) => `- ${a.question} → ${a.answer}`).join('\n')}
+
+${pb.gapLens}
+Return:
+- "headline": one honest, encouraging sentence summarising where they stand.
+- "strengths": 2–4 things to lean on (from their answers).
+- "gaps": the 3–6 most important gaps, each with "area", "now" (where they are, from answers), "needed" (what the target expects), "how" (one line on how to close it).
+- "first_focus": the single most useful thing to start with this week.
+Be specific to their situation; no generic advice.`;
 }
 
 export function planPrompt(p: {
@@ -166,19 +229,35 @@ export function planPrompt(p: {
   hoursPerWeek: number;
   totalWeeks: number;
   startDay: string;
+  type?: string;
+  analysis?: GapAnalysis | null;
 }) {
-  return `Goal: "${p.goal}"
+  const pb = playbookFor(p.type);
+  const gaps = p.analysis?.gaps?.length
+    ? `\nGap analysis they agreed with:\n${p.analysis.gaps.map((g) => `- ${g.area}: now "${g.now}", needed "${g.needed}" → ${g.how}`).join('\n')}\nStrengths: ${(p.analysis.strengths ?? []).join('; ')}\nStart with: ${p.analysis.first_focus}`
+    : '';
+  return `Goal: "${p.goal}" (${pb.label})
 Time available: about ${p.hoursPerWeek} hours per week.
 Plan length: exactly ${p.totalWeeks} weeks, starting ${p.startDay} (week 1 day 1 = that date).
 
 Their answers:
 ${p.answers.map((a) => `- ${a.question} → ${a.answer}`).join('\n')}
+${gaps}
+
+${pb.guidance}
+
+Work streams to mix every week (use these names for "track"): ${pb.tracks.join(', ')}.
 
 Build the plan:
-1. "phases": 2–6 phases in order. Each has a short title, a one-sentence "why" in their own words, and "weeks" (whole weeks). Phase weeks must add up to exactly ${p.totalWeeks}.
-2. "weeks": one entry for EVERY week 1..${p.totalWeeks}, with "phase" (0-based index into phases) and a one-line "focus".
-3. "tasks": detailed daily tasks for weeks 1 and 2 ONLY. "day" is 1–7 within the week. Max 3 tasks per day. Total minutes per week ≈ ${p.hoursPerWeek * 60}, never more. Make week 1 gentle so they get early wins.
-4. "summary": 1–2 sentences describing the plan. "motivation": one warm sentence that uses their own reason.`;
+1. "phases": 2–6 phases in order. Each has a short title, a one-sentence "why" that uses their own words, and "weeks". Phase weeks must add up to exactly ${p.totalWeeks}.
+2. "weeks": one entry for EVERY week 1..${p.totalWeeks}, with "phase" (0-based index into phases) and a one-line "focus" with concrete weekly targets where useful (e.g. "Close SQL joins gap · 5 applications · 1 mock").
+3. "tasks": detailed daily tasks for weeks 1 and 2 ONLY, each with a "track" from the list above. "day" 1–7. Max 3 tasks per day. Total minutes per week ≈ ${p.hoursPerWeek * 60}, never more. Week 1 gentle with early wins, aimed at the first focus.
+4. "summary": 1–2 sentences. "motivation": one warm sentence using their own reason.`;
+}
+
+export function weekGuidance(type?: string) {
+  const pb = playbookFor(type);
+  return `${pb.guidance}\nUse these names for "track": ${pb.tracks.join(', ')}.`;
 }
 
 export function weekPrompt(p: {
@@ -209,6 +288,7 @@ export function replanPrompt(p: {
   done: string[];
   remainingPhases: string[];
   progressPct: number;
+  type?: string;
 }) {
   return `Goal: "${p.goal}". Today is ${p.today}. Current deadline: ${p.deadline ?? 'none'}. Hours per week: ${p.hoursPerWeek}.
 Progress so far: ${p.progressPct}% of planned tasks done.
@@ -223,7 +303,9 @@ Re-plan the REST of the journey from today. Rules:
 - The new plan covers exactly ${p.totalWeeks} weeks from today (unless new_deadline changes that — then still return a plan that fits ${p.totalWeeks} weeks; the app will re-check).
 - "keep": up to 5 short points of what carries over. "drop": what no longer makes sense. "add": what's new.
 - "message": 2 warm sentences explaining the change without blame.
-- Then the same plan fields: phases (weeks add up to ${p.totalWeeks}), weeks (every week 1..${p.totalWeeks}), tasks for weeks 1–2 only (max 3/day), summary, motivation.`;
+- Then the same plan fields: phases (weeks add up to ${p.totalWeeks}), weeks (every week 1..${p.totalWeeks}), tasks for weeks 1–2 only (max 3/day, each with a "track"), summary, motivation.
+
+${weekGuidance(p.type)}`;
 }
 
 // ───────────────────────── plan → rows ─────────────────────────
@@ -318,8 +400,10 @@ export async function materialise(sb: Admin, p: { goalId: string; userId: string
       day: addDays(startDay, (t.week - 1) * 7 + (t.day - 1)),
       text: t.title.slice(0, 200),
       minutes: t.minutes,
+      track: t.track ? String(t.track).slice(0, 40) : null,
     }));
-    const { error: e3 } = await sb.from('goal_tasks').insert(taskRows);
+    let { error: e3 } = await sb.from('goal_tasks').insert(taskRows);
+    if (e3 && /track/.test(e3.message)) ({ error: e3 } = await sb.from('goal_tasks').insert(taskRows.map(({ track: _, ...r }) => (void _, r))));
     if (e3) throw new Error(`tasks: ${e3.message}`);
   }
 }

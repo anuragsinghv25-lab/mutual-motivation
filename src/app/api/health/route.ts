@@ -1,8 +1,9 @@
 // Setup check: says which parts are wired up. Reveals no keys or personal data.
 import { admin, cleanUrl } from '@/lib/server/admin';
-import { askJson, hasGemini } from '@/lib/server/gemini';
+import { askJson, hasGemini, type AskMeta } from '@/lib/server/gemini';
+import { planPrompt, planSchema, COACH_SYSTEM, normalisePlan, type PlanDraft } from '@/lib/server/coach';
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function GET(request: Request) {
   const sb = admin();
@@ -42,6 +43,34 @@ export async function GET(request: Request) {
     } catch (e) {
       out.gemini = `error: ${(e as Error).message.replace(/AIza[\w-]+/g, '***').slice(0, 300)}`;
     }
+  }
+  // ?plan=1 → time a real plan build for a sample job-switch goal (diagnostics)
+  if (hasGemini() && new URL(request.url).searchParams.get('plan') === '1') {
+    let m: AskMeta | null = null;
+    const t0 = Date.now();
+    try {
+      const raw = await askJson<PlanDraft>({
+        system: COACH_SYSTEM,
+        prompt: planPrompt({
+          goal: 'Switch to a product analyst role',
+          answers: [{ question: 'What do you do right now?', answer: 'Business analyst, 5 years' }],
+          hoursPerWeek: 6,
+          totalWeeks: 12,
+          startDay: new Date().toISOString().slice(0, 10),
+          type: 'job_switch',
+        }),
+        schema: planSchema,
+        smart: true,
+        budgetMs: 100_000,
+        meta: (x) => (m = x),
+      });
+      const plan = normalisePlan(raw, 12);
+      out.plan = `ok: ${plan.phases.length} phases, ${plan.tasks.length} tasks`;
+    } catch (e) {
+      out.plan = `error: ${(e as Error).message.slice(0, 300)}`;
+    }
+    out.planMs = Date.now() - t0;
+    if (m) out.planModel = (m as AskMeta).model;
   }
   return Response.json(out);
 }

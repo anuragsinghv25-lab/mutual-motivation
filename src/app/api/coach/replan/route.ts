@@ -5,7 +5,7 @@ import {
 import { askJson, hasGemini } from '@/lib/server/gemini';
 
 // Gemini can take a while to think through a plan.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   const who = await caller(request);
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   if (change.length < 3) return fail('Tell Momo what changed');
   const today = istToday();
 
-  const { data: goal } = await sb.from('goals').select('id, user_id, title, version, deadline, hours_per_week').eq('id', body.goalId).maybeSingle();
+  const { data: goal } = await sb.from('goals').select('*').eq('id', body.goalId).maybeSingle();
   if (!goal || goal.user_id !== user.id) return fail('Goal not found', 404);
 
   const [{ data: tasks }, { data: phases }] = await Promise.all([
@@ -43,9 +43,10 @@ export async function POST(request: Request) {
   try {
     const raw = await askJson<ReplanDraft>({
       system: COACH_SYSTEM,
-      prompt: replanPrompt({ goal: goal.title, change, hoursPerWeek: goal.hours_per_week ?? 5, deadline: goal.deadline, today, totalWeeks, done, remainingPhases, progressPct }),
+      prompt: replanPrompt({ goal: goal.title, change, hoursPerWeek: goal.hours_per_week ?? 5, deadline: goal.deadline, today, totalWeeks, done, remainingPhases, progressPct, type: goal.goal_type }),
       schema: replanSchema,
       smart: true,
+      budgetMs: 100_000,
     });
     // If the model proposes a different deadline, rebuild the calendar length around it.
     const proposed = /^\d{4}-\d{2}-\d{2}$/.test(raw.new_deadline ?? '') && raw.new_deadline > today ? raw.new_deadline : asked ?? '';

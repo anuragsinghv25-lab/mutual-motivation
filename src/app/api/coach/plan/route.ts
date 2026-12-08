@@ -5,7 +5,7 @@ import {
 import { askJson, hasGemini } from '@/lib/server/gemini';
 
 // Gemini can take a while to think through a plan.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   const who = await caller(request);
@@ -15,6 +15,8 @@ export async function POST(request: Request) {
   const answers = Array.isArray(body.answers) ? body.answers.filter((a: { question?: string; answer?: string }) => a?.question && a?.answer).slice(0, 10) : [];
   const hoursPerWeek = Math.min(60, Math.max(1, Number(body.hoursPerWeek) || 5));
   const feedback = typeof body.feedback === 'string' ? body.feedback.slice(0, 300) : '';
+  const type = typeof body.type === 'string' ? body.type : undefined;
+  const analysis = body.analysis && typeof body.analysis === 'object' ? body.analysis : null;
   if (goal.length < 3) return fail('Write your goal first');
 
   const startDay = istToday();
@@ -23,8 +25,8 @@ export async function POST(request: Request) {
 
   if (!hasGemini()) return json({ plan: samplePlan(goal, totalWeeks), totalWeeks, startDay, deadline, sample: true });
   try {
-    const prompt = planPrompt({ goal, answers, hoursPerWeek, totalWeeks, startDay }) + (feedback ? `\n\nThey looked at a first draft and said: "${feedback}". Adjust accordingly.` : '');
-    const raw = await askJson<PlanDraft>({ system: COACH_SYSTEM, prompt, schema: planSchema, smart: true });
+    const prompt = planPrompt({ goal, answers, hoursPerWeek, totalWeeks, startDay, type, analysis }) + (feedback ? `\n\nThey looked at a first draft and said: "${feedback}". Adjust accordingly.` : '');
+    const raw = await askJson<PlanDraft>({ system: COACH_SYSTEM, prompt, schema: planSchema, smart: true, budgetMs: 100_000 });
     return json({ plan: normalisePlan(raw, totalWeeks), totalWeeks, startDay, deadline });
   } catch (e) {
     console.error(e);

@@ -18,6 +18,14 @@ export interface Goal {
   summary: string | null;
   motivation: string | null;
   created_at: string;
+  goal_type?: string;
+  analysis?: GapAnalysis | null;
+}
+export interface GapAnalysis {
+  headline: string;
+  strengths: string[];
+  gaps: { area: string; now: string; needed: string; how: string }[];
+  first_focus: string;
 }
 export interface Phase {
   id: string;
@@ -48,6 +56,7 @@ export interface GTask {
   text: string;
   minutes: number | null;
   status: 'todo' | 'done' | 'skipped' | 'dropped';
+  track?: string | null;
 }
 export interface Change {
   id: string;
@@ -80,7 +89,7 @@ export interface PlanDraft {
   motivation: string;
   phases: { title: string; why: string; weeks: number }[];
   weeks: { week: number; phase: number; focus: string }[];
-  tasks: { week: number; day: number; title: string; minutes: number }[];
+  tasks: { week: number; day: number; title: string; minutes: number; track?: string }[];
 }
 export interface ReplanDraft extends PlanDraft {
   message: string;
@@ -93,16 +102,24 @@ export interface ReplanDraft extends PlanDraft {
 // ───────────────────────── coach API (server routes) ─────────────────────────
 
 export async function coach<T>(path: string, body: object): Promise<T & { error?: string; sample?: boolean; warning?: string }> {
+  type R = T & { error?: string; sample?: boolean; warning?: string };
   const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+  let res: Response;
   try {
-    const res = await fetch(`/api/coach/${path}`, {
+    res = await fetch(`/api/coach/${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(body),
     });
-    return await res.json();
   } catch {
-    return { error: 'No connection. Try again?' } as T & { error: string };
+    return { error: navigator.onLine ? 'Couldn’t reach the app server. Try again?' : 'You’re offline. Check your internet and try again.' } as R;
+  }
+  try {
+    return (await res.json()) as R;
+  } catch {
+    // Not JSON → the server itself gave up (usually a time limit), not your internet.
+    if (res.status === 504 || res.status === 408) return { error: 'Momo took too long thinking. Tap again — it’s usually quicker the second time.' } as R;
+    return { error: `Something went wrong on the server (${res.status}). Try again?` } as R;
   }
 }
 
@@ -285,7 +302,7 @@ export function GoalsProvider({ userId, side, children }: { userId: string | nul
     const [phases, weeks, tasks, changes] = await Promise.all([
       sb.from('goal_phases').select('*').in('goal_id', ids),
       sb.from('goal_weeks').select('*').in('goal_id', ids),
-      sb.from('goal_tasks').select('id, goal_id, version, day, text, minutes, status').in('goal_id', ids).neq('status', 'dropped'),
+      sb.from('goal_tasks').select('*').in('goal_id', ids).neq('status', 'dropped'),
       sb.from('goal_changes').select('*').in('goal_id', ids),
     ]);
     setRaw({

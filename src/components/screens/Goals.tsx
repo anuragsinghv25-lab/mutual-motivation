@@ -10,7 +10,7 @@ import SquishSwitch from '../bits/SquishSwitch';
 import { Card, Label } from '../ui';
 import { THEMES, type Mode } from '@/lib/theme';
 import { istDay } from '@/lib/supabase';
-import { coach, useGoals, type CoachQuestion, type GoalView, type PlanDraft, type ReplanDraft } from '@/lib/goals';
+import { coach, useGoals, type CoachQuestion, type GapAnalysis, type GoalView, type PlanDraft, type ReplanDraft } from '@/lib/goals';
 
 type Side = Exclude<Mode, 'neutral'>;
 
@@ -229,11 +229,72 @@ function PlanPreview({ plan, startDay }: { plan: PlanDraft; startDay: string }) 
               <span>
                 <span className="mr-2 font-bold text-[var(--mm-soft)]">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(new Date(`${addDays(startDay, t.day - 1)}T12:00:00`).getDay() + 6) % 7]}</span>
                 {t.title}
+                {t.track && <TrackTag track={t.track} />}
               </span>
               <span className="shrink-0 text-xs font-semibold text-[var(--mm-soft)]">{t.minutes}m</span>
             </li>
           ))}
         </ul>
+      </Card>
+    </div>
+  );
+}
+
+export function TrackTag({ track }: { track: string }) {
+  return (
+    <span className="ml-2 inline-block rounded-full bg-[var(--mm-accent-soft)] px-2 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--mm-accent)' }}>
+      {track}
+    </span>
+  );
+}
+
+function GapReview({
+  analysis,
+  removed,
+  onToggle,
+}: {
+  analysis: GapAnalysis;
+  removed: Set<number>;
+  onToggle: (i: number) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="rounded-2xl bg-[var(--mm-primary-soft)] p-4 text-[15px] font-semibold text-[var(--mm-primary-ink)]">{analysis.headline}</div>
+      {analysis.strengths.length > 0 && (
+        <Card>
+          <Label>Your strengths</Label>
+          <ul className="mt-2 flex flex-col gap-1">
+            {analysis.strengths.map((x, i) => (
+              <li key={i} className="flex gap-2 text-sm">
+                <span>💪</span>
+                {x}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      <Card>
+        <Label>The gaps to close · tap ✕ if one doesn’t fit</Label>
+        <ul className="mt-3 flex flex-col gap-3">
+          {analysis.gaps.map((g, i) => (
+            <li key={i} className={`rounded-2xl border border-[var(--mm-line)] p-3 transition-opacity ${removed.has(i) ? 'opacity-35' : ''}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className={`font-extrabold ${removed.has(i) ? 'line-through' : ''}`}>{g.area}</div>
+                <button onClick={() => onToggle(i)} aria-label={removed.has(i) ? 'Keep' : 'Remove'} className="text-xs font-bold text-[var(--mm-soft)]">
+                  {removed.has(i) ? 'undo' : '✕'}
+                </button>
+              </div>
+              <div className="mt-1 text-xs text-[var(--mm-soft)]">
+                Now: {g.now} → Needed: {g.needed}
+              </div>
+              <div className="mt-1 text-sm">↳ {g.how}</div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card>
+        <Label>Start here</Label>
+        <div className="mt-1 font-bold">{analysis.first_focus}</div>
       </Card>
     </div>
   );
@@ -275,7 +336,13 @@ const MONTHS = [1, 3, 6, 12];
 function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => void; onDone: (goalId: string) => void }) {
   const g = useGoals();
   const t = THEMES[mode];
-  const [step, setStep] = useState<'goal' | 'questions' | 'time' | 'plan'>('goal');
+  const [step, setStep] = useState<'goal' | 'questions' | 'time' | 'analysis' | 'plan'>('goal');
+  const [goalType, setGoalType] = useState<string>('general');
+  const [typeLabel, setTypeLabel] = useState<string | null>(null);
+  const [round2Done, setRound2Done] = useState(false);
+  const [analysis, setAnalysis] = useState<GapAnalysis | null>(null);
+  const [removedGaps, setRemovedGaps] = useState<Set<number>>(new Set());
+  const [extraNote, setExtraNote] = useState('');
   const [goal, setGoal] = useState('');
   const [why, setWhy] = useState('');
   const [questions, setQuestions] = useState<CoachQuestion[]>([]);
@@ -298,6 +365,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
       .map((q, i) => ({ question: q.question, answer: [...(picked[i] ?? []), typed[i]?.trim()].filter(Boolean).join(', ') }))
       .filter((a) => a.answer);
     if (why.trim()) list.unshift({ question: 'Why does this matter to you?', answer: why.trim() });
+    if (extraNote.trim()) list.push({ question: 'Anything else Momo should know?', answer: extraNote.trim() });
     return list;
   };
 
@@ -310,13 +378,63 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
       setBusy(null);
       return;
     }
-    const r = await coach<{ questions: CoachQuestion[] }>('questions', { goal });
+    const r = await coach<{ questions: CoachQuestion[]; type: string; label: string; emoji: string }>('questions', { goal });
     setBusy(null);
     if (r.error) return setError(r.error);
     if (r.warning || r.sample) setNote(r.warning ?? 'No Gemini key yet, so these are general questions.');
+    setGoalType(r.type);
+    setTypeLabel(`${r.emoji} ${r.label} plan`);
     setQuestions(r.questions);
+    setRound2Done(false);
     setQi(0);
   };
+
+  // After the first round, Momo digs into the gaps your answers revealed.
+  const nextQuestion = async () => {
+    if (qi < questions.length - 1) return setQi(qi + 1);
+    if (g.live && !round2Done) {
+      setRound2Done(true);
+      setBusy('Momo is looking at your answers…');
+      const r = await coach<{ questions: CoachQuestion[] }>('questions', { goal, type: goalType, round: 2, answers: answers() });
+      setBusy(null);
+      if (!r.error && r.questions?.length) {
+        setQuestions((qs) => [...qs, ...r.questions]);
+        setNote('A few follow-ups based on what you said 👇');
+        return setQi(qi + 1);
+      }
+    }
+    setStep('time');
+  };
+
+  const analyse = async () => {
+    if (!g.live) {
+      setStep('analysis');
+      setAnalysis({
+        headline: 'Demo: with the Gemini key, Momo reads your answers and shows exactly where you stand.',
+        strengths: ['Strong base to build on', 'Clear reason why'],
+        gaps: [
+          { area: 'Core skill depth', now: 'Basics', needed: 'Confident, hands-on', how: '20 minutes of practice a day' },
+          { area: 'Proof of work', now: 'Nothing to show yet', needed: '1–2 solid examples', how: 'One small project by week 4' },
+        ],
+        first_focus: 'One small win this week to build momentum.',
+      });
+      return;
+    }
+    setStep('analysis');
+    setBusy('Momo is finding your gaps…');
+    setError(null);
+    const r = await coach<{ analysis: GapAnalysis | null }>('analyze', { goal, type: goalType, answers: answers() });
+    setBusy(null);
+    if (r.error || !r.analysis) {
+      if (r.warning) setNote(r.warning);
+      return void buildPlan();
+    }
+    setAnalysis(r.analysis);
+    setRemovedGaps(new Set());
+  };
+
+  const agreedAnalysis = (): GapAnalysis | null =>
+    analysis ? { ...analysis, gaps: analysis.gaps.filter((_, i) => !removedGaps.has(i)) } : null;
 
   const buildPlan = async (fb = '') => {
     setStep('plan');
@@ -328,7 +446,15 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
       setBusy(null);
       return;
     }
-    const r = await coach<{ plan: PlanDraft; startDay: string; deadline: string }>('plan', { goal, answers: answers(), hoursPerWeek: hours, deadline, feedback: fb });
+    const r = await coach<{ plan: PlanDraft; startDay: string; deadline: string }>('plan', {
+      goal,
+      answers: answers(),
+      hoursPerWeek: hours,
+      deadline,
+      feedback: fb,
+      type: goalType,
+      analysis: agreedAnalysis(),
+    });
     setBusy(null);
     if (r.error) return setError(r.error);
     if (r.sample) setNote('This is a sample plan — add the Gemini key in Vercel for a real, personal one.');
@@ -343,7 +469,18 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
       setBusy(null);
       return onDone(id);
     }
-    const r = await coach<{ goalId: string }>('commit', { mode: 'new', goal, why, answers: answers(), hoursPerWeek: hours, deadline: plan.deadline, plan: plan.plan, shared: share });
+    const r = await coach<{ goalId: string }>('commit', {
+      mode: 'new',
+      goal,
+      why,
+      answers: answers(),
+      hoursPerWeek: hours,
+      deadline: plan.deadline,
+      plan: plan.plan,
+      shared: share,
+      type: goalType,
+      analysis: agreedAnalysis(),
+    });
     setBusy(null);
     if (r.error) return setError(r.error);
     await g.refresh();
@@ -401,6 +538,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
 
             {step === 'questions' && q && (
               <>
+                {typeLabel && <div className="mm-chip self-start">{typeLabel}</div>}
                 <div className="flex gap-1.5">
                   {questions.map((_, k) => (
                     <span key={k} className="h-1.5 flex-1 rounded-full" style={{ background: k <= qi ? 'var(--mm-primary)' : 'var(--mm-line)' }} />
@@ -438,7 +576,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
                   <button onClick={() => (qi === 0 ? setStep('goal') : setQi(qi - 1))} className="h-14 flex-1 rounded-full bg-[var(--mm-primary-soft)] font-bold text-[var(--mm-primary-ink)]">
                     Back
                   </button>
-                  <button onClick={() => (qi < questions.length - 1 ? setQi(qi + 1) : setStep('time'))} className="h-14 flex-[2] rounded-full bg-[var(--mm-primary)] text-lg font-bold text-white">
+                  <button onClick={() => void nextQuestion()} className="h-14 flex-[2] rounded-full bg-[var(--mm-primary)] text-lg font-bold text-white">
                     {(picked[qi]?.length || typed[qi]?.trim()) ? 'Next' : 'Skip'}
                   </button>
                 </div>
@@ -476,6 +614,38 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
                 <div className="flex-1" />
                 <div className="flex gap-2">
                   <button onClick={() => setStep('questions')} className="h-14 flex-1 rounded-full bg-[var(--mm-primary-soft)] font-bold text-[var(--mm-primary-ink)]">
+                    Back
+                  </button>
+                  <button onClick={() => void analyse()} className="h-14 flex-[2] rounded-full bg-[var(--mm-primary)] text-lg font-bold text-white">
+                    {g.live ? 'Find my gaps ✨' : 'Build my plan ✨'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {step === 'analysis' && analysis && (
+              <>
+                <div className="text-2xl font-extrabold leading-snug">Here&apos;s where you stand</div>
+                <GapReview
+                  analysis={analysis}
+                  removed={removedGaps}
+                  onToggle={(i) =>
+                    setRemovedGaps((s) => {
+                      const n = new Set(s);
+                      if (n.has(i)) n.delete(i);
+                      else n.add(i);
+                      return n;
+                    })
+                  }
+                />
+                <input
+                  value={extraNote}
+                  onChange={(e) => setExtraNote(e.target.value)}
+                  placeholder="Anything Momo missed? (optional)"
+                  className="h-12 rounded-2xl bg-[var(--mm-card)] px-4 outline-none border border-[var(--mm-line)] placeholder:text-[var(--mm-soft)]"
+                />
+                <div className="flex gap-2">
+                  <button onClick={() => setStep('time')} className="h-14 flex-1 rounded-full bg-[var(--mm-primary-soft)] font-bold text-[var(--mm-primary-ink)]">
                     Back
                   </button>
                   <button onClick={() => void buildPlan()} className="h-14 flex-[2] rounded-full bg-[var(--mm-primary)] text-lg font-bold text-white">
@@ -558,6 +728,19 @@ function GoalDetail({ mode, goal, onBack }: { mode: Side; goal: GoalView; onBack
 
       {goal.motivation && <div className="rounded-2xl bg-[var(--mm-primary-soft)] p-4 text-[15px] font-semibold text-[var(--mm-primary-ink)]">💛 {goal.motivation}</div>}
 
+      {goal.analysis?.gaps?.length ? (
+        <Card>
+          <Label>Gaps you&apos;re closing</Label>
+          <ul className="mt-2 flex flex-col gap-2">
+            {goal.analysis.gaps.map((x, i) => (
+              <li key={i} className="text-sm">
+                <span className="font-bold">{x.area}</span> <span className="text-[var(--mm-soft)]">· {x.how}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
       {/* This week */}
       <Card>
         <div className="flex items-center justify-between">
@@ -569,6 +752,7 @@ function GoalDetail({ mode, goal, onBack }: { mode: Side; goal: GoalView; onBack
           {weekTasks.length === 0 && <p className="text-sm text-[var(--mm-soft)]">{week && !week.planned ? 'Momo is planning this week…' : 'Nothing planned this week.'}</p>}
           {weekTasks.map((x) => (
             <div key={x.id} className={`flex items-center justify-between gap-2 ${x.day < today && x.status !== 'done' ? 'opacity-50' : ''}`}>
+              <div className="min-w-0">
               <SpringCheck
                 label={x.text}
                 checked={x.status === 'done'}
@@ -580,6 +764,12 @@ function GoalDetail({ mode, goal, onBack }: { mode: Side; goal: GoalView; onBack
                 boxSize={24}
                 boxRadius={mode === 'her' ? 8 : 6}
               />
+              {x.track && (
+                <div className="ml-8">
+                  <TrackTag track={x.track} />
+                </div>
+              )}
+              </div>
               <span className="shrink-0 text-[11px] font-bold text-[var(--mm-soft)]">
                 {x.day === today ? 'today' : new Date(`${x.day}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short' })}
               </span>

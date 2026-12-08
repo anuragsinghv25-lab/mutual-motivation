@@ -214,6 +214,7 @@ export default function Today({
                 />
                 <div className="ml-9 mt-0.5 text-[11px] font-semibold text-[var(--mm-soft)]">
                   {x.carried ? '↩︎ from yesterday · ' : ''}
+                  {x.track ? `${x.track} · ` : ''}
                   {x.goalTitle}
                   {x.minutes ? ` · ${x.minutes}m` : ''}
                 </div>

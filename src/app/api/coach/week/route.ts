@@ -1,6 +1,6 @@
 // Plans this week's daily tasks for a goal, adjusted to how last week went.
 // Called automatically when a week starts that has no tasks yet.
-import { caller, weekPrompt, weekTasksSchema, COACH_SYSTEM, istToday, addDays, fail, json, type PlanTask } from '@/lib/server/coach';
+import { caller, weekPrompt, weekGuidance, weekTasksSchema, COACH_SYSTEM, istToday, addDays, fail, json, type PlanTask } from '@/lib/server/coach';
 import { askJson, hasGemini } from '@/lib/server/gemini';
 
 // Gemini can take a while to think through a plan.
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const { goalId } = await request.json().catch(() => ({}));
   const today = istToday();
 
-  const { data: goal } = await sb.from('goals').select('id, user_id, title, version, hours_per_week, status').eq('id', goalId).maybeSingle();
+  const { data: goal } = await sb.from('goals').select('*').eq('id', goalId).maybeSingle();
   if (!goal || goal.user_id !== user.id) return fail('Goal not found', 404);
   if (goal.status !== 'active') return json({ ok: true, skipped: 'not active' });
 
@@ -61,9 +61,10 @@ export async function POST(request: Request) {
           focus: week.focus,
           phaseTitle: phase?.title ?? '',
           lastWeek,
-          notes: '',
+          notes: weekGuidance(goal.goal_type),
         }),
         schema: weekTasksSchema,
+        budgetMs: 50_000,
       });
       tasks = out.tasks ?? [];
       note = out.note || note;
@@ -90,7 +91,11 @@ export async function POST(request: Request) {
       day: addDays(week.start_date, t.day - 1),
       text: String(t.title).slice(0, 200),
       minutes: Math.min(180, Math.max(5, Math.round(t.minutes || 30))),
+      track: t.track ? String(t.track).slice(0, 40) : null,
     }));
-  if (rows.length) await sb.from('goal_tasks').insert(rows);
+  if (rows.length) {
+    const { error } = await sb.from('goal_tasks').insert(rows);
+    if (error && /track/.test(error.message)) await sb.from('goal_tasks').insert(rows.map(({ track: _, ...r }) => (void _, r)));
+  }
   return json({ ok: true, planned: rows.length, note, lastWeek });
 }

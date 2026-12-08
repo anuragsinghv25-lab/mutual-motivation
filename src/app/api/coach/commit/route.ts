@@ -19,20 +19,26 @@ export async function POST(request: Request) {
       const plan = normalisePlan(body.plan as PlanDraft, totalWeeks);
       if (!title) return fail('Missing goal');
 
-      const { data: goal, error } = await sb
-        .from('goals')
-        .insert({
-          user_id: user.id,
-          title,
-          why: typeof body.why === 'string' ? body.why.slice(0, 300) : null,
-          deadline,
-          hours_per_week: Math.min(60, Math.max(1, Number(body.hoursPerWeek) || 5)),
-          summary: plan.summary,
-          motivation: plan.motivation,
-          shared: Boolean(body.shared),
-        })
-        .select('id')
-        .single();
+      const row = {
+        user_id: user.id,
+        title,
+        why: typeof body.why === 'string' ? body.why.slice(0, 300) : null,
+        deadline,
+        hours_per_week: Math.min(60, Math.max(1, Number(body.hoursPerWeek) || 5)),
+        summary: plan.summary,
+        motivation: plan.motivation,
+        shared: Boolean(body.shared),
+        goal_type: typeof body.type === 'string' ? body.type.slice(0, 20) : 'general',
+        analysis: body.analysis && typeof body.analysis === 'object' ? body.analysis : null,
+      };
+      let { data: goal, error } = await sb.from('goals').insert(row).select('id').single();
+      if (error && /goal_type|analysis/.test(error.message)) {
+        // 0003 SQL not run yet → save without the new columns
+        const { goal_type: _t, analysis: _a, ...older } = row;
+        void _t;
+        void _a;
+        ({ data: goal, error } = await sb.from('goals').insert(older).select('id').single());
+      }
       if (error || !goal) throw new Error(error?.message);
 
       const answers = (Array.isArray(body.answers) ? body.answers : []).slice(0, 10);

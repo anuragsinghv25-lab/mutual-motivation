@@ -15,14 +15,24 @@ interface Part {
   thought?: boolean;
 }
 
-async function call(model: string, body: object): Promise<Response> {
-  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY!, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    cache: 'no-store',
-  });
+async function call(model: string, body: object, timeoutMs: number): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY!, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal: ctrl.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
+
+// What worked last time (per warm server instance), so we don't repeat failing attempts.
+const memory: { format?: number; thinking?: boolean; model?: Record<string, string> } = { model: {} };
 
 function extractJson(text: string): unknown {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
@@ -36,53 +46,86 @@ function extractJson(text: string): unknown {
   }
 }
 
+export interface AskMeta {
+  model: string;
+  ms: number;
+  attempts: number;
+}
+
 /**
  * Ask Gemini for JSON that matches `schema`.
- * Tries the current structured-output format first, then the older one, then other models.
+ * Speed first: asks for light thinking, gives each attempt a time limit, and
+ * falls back across schema formats and models. Remembers what worked.
  */
-export async function askJson<T>({
-  system,
-  prompt,
-  schema,
-  smart = false,
-}: {
+export async function askJson<T>(opts: {
   system: string;
   prompt: string;
   schema: Schema;
   smart?: boolean;
+  /** total time budget in ms (the route's own limit is higher) */
+  budgetMs?: number;
+  meta?: (m: AskMeta) => void;
 }): Promise<T> {
+  const { system, prompt, schema, smart = false, budgetMs = 100_000, meta } = opts;
   if (!hasGemini()) throw new Error('GEMINI_API_KEY is not set');
+  const started = Date.now();
 
   const base = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
   };
   const formats = [
-    { generationConfig: { responseFormat: { text: { mimeType: 'application/json', schema } } } },
-    { generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema } },
+    (extra: object) => ({ generationConfig: { ...extra, responseFormat: { text: { mimeType: 'application/json', schema } } } }),
+    (extra: object) => ({ generationConfig: { ...extra, responseMimeType: 'application/json', responseJsonSchema: schema } }),
   ];
-  const first = smart ? SMART : FAST;
-  const models = [first, ...FALLBACKS.filter((m) => m !== first)];
+  const order = memory.format === 1 ? [1, 0] : [0, 1];
+  const thinkingOptions = memory.thinking === false ? [false] : [true, false];
+
+  const key = smart ? 'smart' : 'fast';
+  const first = memory.model?.[key] ?? (smart ? SMART : FAST);
+  const models = [first, ...[SMART, FAST, ...FALLBACKS].filter((m, i, a) => m !== first && a.indexOf(m) === i)];
 
   let lastError = 'unknown';
+  let attempts = 0;
   for (const model of models) {
-    for (const fmt of formats) {
-      const res = await call(model, { ...base, ...fmt });
-      if (res.ok) {
-        const data = (await res.json()) as { candidates?: { content?: { parts?: Part[] } }[] };
-        const text = (data.candidates?.[0]?.content?.parts ?? [])
-          .filter((p) => !p.thought && p.text)
-          .map((p) => p.text)
-          .join('');
-        if (text) return extractJson(text) as T;
-        lastError = 'empty response';
-        continue;
+    modelLoop: for (const fi of order) {
+      for (const thinking of thinkingOptions) {
+        const left = budgetMs - (Date.now() - started);
+        if (left < 5_000) throw new Error(`Gemini took too long (${lastError})`);
+        attempts++;
+        let res: Response;
+        try {
+          const extra = thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {};
+          res = await call(model, { ...base, ...formats[fi](extra) }, Math.min(left, smart ? 75_000 : 40_000));
+        } catch {
+          lastError = `${model} timed out`;
+          break modelLoop; // too slow → try the next model
+        }
+        if (res.ok) {
+          const data = (await res.json()) as { candidates?: { content?: { parts?: Part[] } }[] };
+          const text = (data.candidates?.[0]?.content?.parts ?? [])
+            .filter((p) => !p.thought && p.text)
+            .map((p) => p.text)
+            .join('');
+          if (!text) {
+            lastError = `${model} empty response`;
+            break modelLoop;
+          }
+          memory.format = fi;
+          memory.thinking = thinking;
+          memory.model![key] = model;
+          meta?.({ model, ms: Date.now() - started, attempts });
+          return extractJson(text) as T;
+        }
+        const body = (await res.text()).slice(0, 200);
+        lastError = `${model} ${res.status}: ${body}`;
+        if (res.status === 400) {
+          if (thinking) continue; // maybe this model doesn't accept the thinking setting
+          continue modelLoop; // maybe it wants the other schema format
+        }
+        if (res.status === 401 || res.status === 403) throw new Error(`Gemini key rejected (${res.status})`);
+        break modelLoop; // 404 unknown model, 429 busy, 5xx → next model
       }
-      lastError = `${model} ${res.status}: ${(await res.text()).slice(0, 200)}`;
-      if (res.status === 400) continue; // try the other schema format
-      if (res.status === 404) break; // model name not available → next model
-      if (res.status === 401 || res.status === 403) throw new Error(`Gemini key rejected (${res.status})`);
-      break; // 429 / 5xx → next model
     }
   }
   throw new Error(`Gemini failed: ${lastError}`);
