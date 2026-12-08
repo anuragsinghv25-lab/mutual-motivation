@@ -15,7 +15,8 @@ export async function GET(request: Request) {
 
   const res = await fetch(`${url}/rest/v1/rpc/ping`, {
     method: 'POST',
-    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    // apikey header alone works for both the new publishable keys and legacy anon keys
+    headers: { apikey: key, 'Content-Type': 'application/json' },
     body: '{}',
     cache: 'no-store',
   });
