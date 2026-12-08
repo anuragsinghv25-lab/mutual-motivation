@@ -49,7 +49,7 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
       </motion.div>
       <LatticeLoader
         status={status}
-        label="Warming up Momo…"
+        label="Waking up Momo & Mimi…"
         doneLabel="Ready!"
         color="#F59E9E"
         doneColor="#86EFAC"
@@ -97,14 +97,10 @@ export function GreetScreen({ onPick }: { onPick: (m: Mode) => void }) {
 
         <button
           onClick={() => pick('her')}
-          aria-label="Tap Momo to start as Neha"
+          aria-label="Tap to start as Neha"
           className="relative cursor-pointer rounded-full outline-none"
         >
-          <span
-            className="absolute inset-6 rounded-full bg-[var(--mm-primary)]"
-            style={{ animation: 'mm-pulse-ring 1.8s ease-out infinite' }}
-          />
-          <Mascot mode="neutral" mood="wave" size={240} />
+          <Mascot mode="neutral" mood="wave" size={225} />
         </button>
       </ClickSpark>
 
@@ -181,12 +177,12 @@ export function JourneyScreen({ mode, onDone }: { mode: Mode; onDone: () => void
             className="flex flex-col items-center"
           >
             <div className="relative">
-              <Mascot mode={mode} mood={moods[i]} size={190} />
+              <Mascot mode={mode} mood={moods[i]} size={190} scene />
               <motion.div
                 initial={{ scale: 0, rotate: -20 }}
                 animate={{ scale: 1, rotate: 0 }}
                 transition={{ delay: 0.25, type: 'spring' }}
-                className="absolute -right-2 top-6 grid h-14 w-14 place-items-center rounded-2xl bg-[var(--mm-primary)] text-white shadow-lg"
+                className="absolute -right-4 -top-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--mm-primary)] text-white shadow-lg"
               >
                 <HugeiconsIcon icon={icon} size={28} />
               </motion.div>

@@ -25,7 +25,7 @@ export default function Comfort({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="pt-2 text-[34px] font-extrabold leading-none tracking-tight">Momo</div>
+      <div className="pt-2 text-[34px] font-extrabold leading-none tracking-tight">{THEMES[mode].companion}</div>
 
       {/* How Momo reads you */}
       <Card>
@@ -52,14 +52,14 @@ export default function Comfort({
             {r.action}
           </button>
           <button onClick={() => setFixed(true)} className="text-xs font-semibold text-[var(--mm-soft)] underline underline-offset-4">
-            {fixed ? 'Thanks — Momo will learn 💛' : 'Not quite?'}
+            {fixed ? `Thanks — ${THEMES[mode].companion} will learn 💛` : 'Not quite?'}
           </button>
         </div>
       </Card>
 
       {/* Prototype: preview states */}
       <div>
-        <div className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--mm-soft)]">Preview · how Momo responds</div>
+        <div className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--mm-soft)]">Preview · how {THEMES[mode].companion} responds</div>
         <div className="mm-scroll -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
           {order.map((k) => (
             <button
@@ -104,7 +104,7 @@ export default function Comfort({
                   <div className="text-lg font-extrabold">{c.title}</div>
                   <p className="mt-2 text-[15px] leading-relaxed opacity-80">{c.body}</p>
                 </div>
-                <div className="text-right text-xs font-semibold opacity-50">— Momo</div>
+                <div className="text-right text-xs font-semibold opacity-50">— {THEMES[mode].companion}</div>
               </div>
             ))}
           />
@@ -148,7 +148,7 @@ function HugOverlay({ mode, onClose }: { mode: Exclude<Mode, 'neutral'>; onClose
           animate={{ width: phase === 'in' ? 300 : 190, height: phase === 'in' ? 300 : 190 }}
           transition={{ duration: 4, ease: 'easeInOut' }}
         />
-        <Mascot mode={mode} mood="hug" size={200} />
+        <Mascot mode={mode} mood="hug" size={220} scene />
       </div>
       <motion.div key={phase} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-10 text-2xl font-extrabold">
         {phase === 'in' ? 'Breathe in…' : 'And out…'}

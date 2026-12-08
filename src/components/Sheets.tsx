@@ -77,7 +77,7 @@ export function CheckInSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode,
   );
 }
 
-const FAVS = ['Momo 🐣', 'Colours', 'Tracking', 'Focus timer', 'Questions', 'Hug button', 'Journey'];
+const FAVS = ['Momo & Mimi', 'Colours', 'Tracking', 'Focus timer', 'Questions', 'Hug button', 'Journey'];
 
 /** Prototype review: she rates it and sends the answers on WhatsApp. */
 export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode, 'neutral'>; open: boolean; onOpenChange: (v: boolean) => void }) {

@@ -8,6 +8,8 @@ export interface ModeTheme {
   partner: string;
   /** Name of the progress world this person grows. */
   world: string;
+  /** the mascot's name on this side */
+  companion: string;
   vars: Record<string, string>;
   aurora: [string, string];
   auroraLight: boolean;
@@ -25,6 +27,7 @@ export const THEMES: Record<Mode, ModeTheme> = {
     user: 'friend',
     partner: '',
     world: '',
+    companion: 'Momo & Mimi',
     vars: {
       ...shared,
       '--mm-bg': '#FDF7F4',
@@ -52,6 +55,7 @@ export const THEMES: Record<Mode, ModeTheme> = {
     user: 'Neha',
     partner: 'Anurag',
     world: 'garden',
+    companion: 'Mimi',
     vars: {
       ...shared,
       '--mm-bg': '#FFF5F9',
@@ -80,6 +84,7 @@ export const THEMES: Record<Mode, ModeTheme> = {
     user: 'Anurag',
     partner: 'Neha',
     world: 'skyline',
+    companion: 'Momo',
     vars: {
       ...shared,
       '--mm-bg': '#080D1A',

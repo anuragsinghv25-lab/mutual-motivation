@@ -28,6 +28,7 @@ function addDays(d: string, n: number) {
 
 export default function Goals({ mode }: { mode: Side }) {
   const g = useGoals();
+  const buddy = THEMES[mode].companion;
   const [openId, setOpenId] = useState<string | null>(null);
   const [wizard, setWizard] = useState(false);
   const open = g.mine.find((x) => x.id === openId) ?? null;
@@ -61,7 +62,7 @@ export default function Goals({ mode }: { mode: Side }) {
                 <div className="flex flex-col items-center py-4 text-center">
                   <Mascot mode={mode} mood="wave" size={110} />
                   <div className="mt-3 text-lg font-extrabold">What&apos;s the big thing?</div>
-                  <p className="mt-1 max-w-[260px] text-sm text-[var(--mm-soft)]">Write one long-term goal. Momo asks a few questions and breaks it into tiny daily steps.</p>
+                  <p className="mt-1 max-w-[260px] text-sm text-[var(--mm-soft)]">Write one long-term goal. {buddy} asks a few questions and breaks it into tiny daily steps.</p>
                   <button onClick={() => setWizard(true)} className="mt-4 rounded-full bg-[var(--mm-primary)] px-6 py-3 font-bold text-white">
                     Start a goal
                   </button>
@@ -169,7 +170,7 @@ function Overlay({ children, onClose, title }: { children: ReactNode; onClose: (
 function Thinking({ mode, text }: { mode: Side; text: string }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
-      <Mascot mode={mode} mood="focus" size={130} />
+      <Mascot mode={mode} mood="focus" size={170} scene />
       <motion.div animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1.6 }} className="mt-4 text-lg font-extrabold">
         {text}
       </motion.div>
@@ -337,6 +338,7 @@ const MONTHS = [1, 3, 6, 12];
 function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => void; onDone: (goalId: string) => void }) {
   const g = useGoals();
   const t = THEMES[mode];
+  const buddy = t.companion;
   const [step, setStep] = useState<'goal' | 'questions' | 'time' | 'analysis' | 'plan'>('goal');
   const [goalType, setGoalType] = useState<string>('general');
   const [typeLabel, setTypeLabel] = useState<string | null>(null);
@@ -366,13 +368,13 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
       .map((q, i) => ({ question: q.question, answer: [...(picked[i] ?? []), typed[i]?.trim()].filter(Boolean).join(', ') }))
       .filter((a) => a.answer);
     if (why.trim()) list.unshift({ question: 'Why does this matter to you?', answer: why.trim() });
-    if (extraNote.trim()) list.push({ question: 'Anything else Momo should know?', answer: extraNote.trim() });
+    if (extraNote.trim()) list.push({ question: `Anything else ${buddy} should know?`, answer: extraNote.trim() });
     return list;
   };
 
   const askQuestions = async () => {
     setStep('questions');
-    setBusy('Momo is thinking of a few questions…');
+    setBusy(`${buddy} is thinking of a few questions…`);
     setError(null);
     if (!g.live) {
       setQuestions(localQuestions(goal));
@@ -395,7 +397,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
     if (qi < questions.length - 1) return setQi(qi + 1);
     if (g.live && !round2Done) {
       setRound2Done(true);
-      setBusy('Momo is looking at your answers…');
+      setBusy(`${buddy} is looking at your answers…`);
       const r = await coach<{ questions: CoachQuestion[] }>('questions', { goal, type: goalType, round: 2, answers: answers() });
       setBusy(null);
       if (!r.error && r.questions?.length) {
@@ -411,7 +413,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
     if (!g.live) {
       setStep('analysis');
       setAnalysis({
-        headline: 'Demo: with the Gemini key, Momo reads your answers and shows exactly where you stand.',
+        headline: `Demo: with the Gemini key, ${buddy} reads your answers and shows exactly where you stand.`,
         strengths: ['Strong base to build on', 'Clear reason why'],
         gaps: [
           { area: 'Core skill depth', now: 'Basics', needed: 'Confident, hands-on', how: '20 minutes of practice a day' },
@@ -422,7 +424,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
       return;
     }
     setStep('analysis');
-    setBusy('Momo is finding your gaps…');
+    setBusy(`${buddy} is finding your gaps…`);
     setError(null);
     const r = await coach<{ analysis: GapAnalysis | null }>('analyze', { goal, type: goalType, answers: answers() });
     setBusy(null);
@@ -439,7 +441,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
 
   const buildPlan = async (fb = '') => {
     setStep('plan');
-    setBusy('Momo is building your path…');
+    setBusy(`${buddy} is building your path…`);
     setError(null);
     const weeks = Math.max(1, Math.min(52, Math.ceil((Date.parse(deadline) - Date.parse(istDay())) / (7 * 86_400_000))));
     if (!g.live) {
@@ -526,7 +528,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
                   <input
                     value={why}
                     onChange={(e) => setWhy(e.target.value)}
-                    placeholder="Momo will remind you of this on hard days"
+                    placeholder={`${buddy} will remind you of this on hard days`}
                     className="h-12 w-full rounded-2xl bg-[var(--mm-card)] px-4 outline-none border border-[var(--mm-line)] placeholder:text-[var(--mm-soft)]"
                   />
                 </div>
@@ -642,7 +644,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
                 <input
                   value={extraNote}
                   onChange={(e) => setExtraNote(e.target.value)}
-                  placeholder="Anything Momo missed? (optional)"
+                  placeholder={`Anything ${buddy} missed? (optional)`}
                   className="h-12 rounded-2xl bg-[var(--mm-card)] px-4 outline-none border border-[var(--mm-line)] placeholder:text-[var(--mm-soft)]"
                 />
                 <div className="flex gap-2">
@@ -676,7 +678,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
                     <input
                       value={feedback}
                       onChange={(e) => setFeedback(e.target.value)}
-                      placeholder="Or tell Momo…"
+                      placeholder={`Or tell ${buddy}…`}
                       className="h-11 flex-1 rounded-xl bg-[var(--mm-primary-soft)] px-3 text-sm outline-none placeholder:text-[var(--mm-soft)]"
                     />
                     <button disabled={!feedback.trim()} onClick={() => void buildPlan(feedback)} className="rounded-xl bg-[var(--mm-primary)] px-4 text-sm font-bold text-white disabled:opacity-40">
@@ -750,7 +752,7 @@ function GoalDetail({ mode, goal, onBack }: { mode: Side; goal: GoalView; onBack
         </div>
         {week && <div className="mt-1 font-extrabold">{week.focus}</div>}
         <div className="mt-3 flex flex-col gap-3">
-          {weekTasks.length === 0 && <p className="text-sm text-[var(--mm-soft)]">{week && !week.planned ? 'Momo is planning this week…' : 'Nothing planned this week.'}</p>}
+          {weekTasks.length === 0 && <p className="text-sm text-[var(--mm-soft)]">{week && !week.planned ? `${THEMES[mode].companion} is planning this week…` : 'Nothing planned this week.'}</p>}
           {weekTasks.map((x) => (
             <div key={x.id} className={`flex items-center justify-between gap-2 ${x.day < today && x.status !== 'done' ? 'opacity-50' : ''}`}>
               <div className="min-w-0">
@@ -875,6 +877,7 @@ const REASONS = ['My deadline moved', 'My goal itself changed', 'Too busy lately
 
 function ReplanFlow({ mode, goal, onClose }: { mode: Side; goal: GoalView; onClose: () => void }) {
   const g = useGoals();
+  const buddy = THEMES[mode].companion;
   const [reason, setReason] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [newDeadline, setNewDeadline] = useState('');
@@ -884,7 +887,7 @@ function ReplanFlow({ mode, goal, onClose }: { mode: Side; goal: GoalView; onClo
   const change = [reason !== 'Something else' ? reason : null, text.trim()].filter(Boolean).join('. ');
 
   const ask = async () => {
-    setBusy('Momo is re-working the plan…');
+    setBusy(`${buddy} is re-working the plan…`);
     setError(null);
     if (!g.live) {
       const weeks = Math.max(1, Math.ceil((Date.parse(newDeadline || goal.deadline || addDays(istDay(), 84)) - Date.parse(istDay())) / (7 * 86_400_000)));
@@ -935,7 +938,7 @@ function ReplanFlow({ mode, goal, onClose }: { mode: Side; goal: GoalView; onClo
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={3}
-            placeholder="Tell Momo a bit more (e.g. I want product roles now, not data roles)"
+            placeholder={`Tell ${buddy} a bit more (e.g. I want product roles now, not data roles)`}
             className="resize-none rounded-2xl bg-[var(--mm-card)] p-4 outline-none border border-[var(--mm-line)] placeholder:text-[var(--mm-soft)]"
           />
           <label className="flex items-center gap-3 text-sm font-semibold text-[var(--mm-soft)]">

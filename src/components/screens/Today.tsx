@@ -186,7 +186,7 @@ export default function Today({
               exit={{ opacity: 0 }}
               className="mt-3 rounded-2xl bg-[var(--mm-primary-soft)] p-3 text-center text-sm font-bold text-[var(--mm-primary-ink)]"
             >
-              All 3 done! Momo is proud 🎉
+              All 3 done! {t.companion} is proud 🎉
             </motion.div>
           )}
         </AnimatePresence>

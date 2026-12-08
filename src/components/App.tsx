@@ -264,7 +264,7 @@ export default function App() {
                 </AnimatePresence>
 
                 <AccessPrompt mode={user} />
-                <BottomNav tab={tab} setTab={setTab} />
+                <BottomNav tab={tab} setTab={setTab} buddy={theme.companion} />
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
                 <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />
                 {isLive && (

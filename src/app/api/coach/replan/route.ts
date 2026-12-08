@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const { sb, user } = who;
   const body = await request.json().catch(() => ({}));
   const change = typeof body.change === 'string' ? body.change.trim().slice(0, 500) : '';
-  if (change.length < 3) return fail('Tell Momo what changed');
+  if (change.length < 3) return fail('Say what changed');
   const today = istToday();
 
   const { data: goal } = await sb.from('goals').select('*').eq('id', body.goalId).maybeSingle();
@@ -55,6 +55,6 @@ export async function POST(request: Request) {
     return json({ draft: { ...raw, ...plan, new_deadline: proposed }, totalWeeks: weeks, progressPct });
   } catch (e) {
     console.error(e);
-    return fail('Momo couldn’t re-plan right now. Try again in a minute?', 502);
+    return fail('Couldn’t re-plan right now. Try again in a minute?', 502);
   }
 }

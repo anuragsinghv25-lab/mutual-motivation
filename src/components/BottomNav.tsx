@@ -14,11 +14,12 @@ const TABS: { key: Tab; icon: typeof Home01Icon; label: string }[] = [
   { key: 'momo', icon: SparklesIcon, label: 'Momo' },
 ];
 
-export default function BottomNav({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
+export default function BottomNav({ tab, setTab, buddy = 'Momo' }: { tab: Tab; setTab: (t: Tab) => void; buddy?: string }) {
   return (
     <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[max(14px,env(safe-area-inset-bottom))]">
       <div className="mm-glass pointer-events-auto flex gap-1 rounded-full p-1.5 shadow-[var(--mm-shadow)]">
-        {TABS.map((t) => {
+        {TABS.map((raw) => {
+          const t = raw.key === 'momo' ? { ...raw, label: buddy } : raw;
           const active = t.key === tab;
           return (
             <button

@@ -30,6 +30,6 @@ export async function POST(request: Request) {
     return json({ plan: normalisePlan(raw, totalWeeks), totalWeeks, startDay, deadline });
   } catch (e) {
     console.error(e);
-    return fail('Momo couldn’t build the plan right now. Try again in a minute?', 502);
+    return fail('Couldn’t build the plan right now. Try again in a minute?', 502);
   }
 }

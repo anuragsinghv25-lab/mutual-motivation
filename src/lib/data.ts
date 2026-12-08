@@ -98,6 +98,6 @@ export const journeySlides = [
   { icon: 'tasks', title: 'Tiny steps, every day', body: '3 tasks max. Rough day? A 2-minute minimum still counts.' },
   { icon: 'focus', title: 'Focus side by side', body: 'See when the other is studying. Tap to join in.' },
   { icon: 'restart', title: 'Missed a day? No drama', body: 'Never miss twice. Every Monday is a fresh start.' },
-  { icon: 'heart', title: 'Momo gets you', body: 'It reads your rhythm and sends comfort when you need it.' },
+  { icon: 'heart', title: 'Your buddy gets you', body: 'Reads your rhythm and sends comfort when you need it.' },
   { icon: 'grow', title: 'Share when you want', body: 'Tap Share progress. Once the other accepts, you both see each other’s day for 24 hours.' },
 ];

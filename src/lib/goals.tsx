@@ -118,7 +118,7 @@ export async function coach<T>(path: string, body: object): Promise<T & { error?
     return (await res.json()) as R;
   } catch {
     // Not JSON → the server itself gave up (usually a time limit), not your internet.
-    if (res.status === 504 || res.status === 408) return { error: 'Momo took too long thinking. Tap again — it’s usually quicker the second time.' } as R;
+    if (res.status === 504 || res.status === 408) return { error: 'That took too long. Tap again — it’s usually quicker the second time.' } as R;
     return { error: `Something went wrong on the server (${res.status}). Try again?` } as R;
   }
 }

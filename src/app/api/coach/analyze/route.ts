@@ -22,6 +22,6 @@ export async function POST(request: Request) {
     return json({ analysis });
   } catch (e) {
     console.error(e);
-    return json({ analysis: null, warning: 'Momo skipped the gap check this time; the plan still uses your answers.' });
+    return json({ analysis: null, warning: 'Skipped the gap check this time; the plan still uses your answers.' });
   }
 }
