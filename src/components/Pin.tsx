@@ -102,7 +102,12 @@ export function ChoosePin({ onSave, title = 'Choose your PIN' }: { onSave: (pin:
       return;
     }
     setBusy(true);
-    const err = await onSave(pin);
+    let err: string | null;
+    try {
+      err = await onSave(pin);
+    } catch {
+      err = 'Something went wrong. Try again?';
+    }
     setBusy(false);
     if (err) {
       setFirst(null);
@@ -114,8 +119,8 @@ export function ChoosePin({ onSave, title = 'Choose your PIN' }: { onSave: (pin:
   return (
     <div className="flex flex-col items-center">
       <div className="text-center text-xl font-extrabold">{first ? 'Type it once more' : title}</div>
-      <div className="mt-1 h-5 text-center text-sm text-[var(--mm-soft)]">
-        {error ?? (first ? 'Just to be sure' : '6 digits only you know')}
+      <div className={`mt-1 min-h-5 max-w-[300px] text-center text-sm ${error ? 'font-bold text-[var(--mm-primary-ink)]' : 'text-[var(--mm-soft)]'}`}>
+        {busy ? 'Saving…' : (error ?? (first ? 'Just to be sure' : '6 digits only you know'))}
       </div>
       <div className="mt-5">
         <PinPad onComplete={(p) => void done(p)} disabled={busy} shakeKey={shake} />
