@@ -2,12 +2,13 @@
 
 import { motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Home01Icon, Timer02Icon, UserLove01Icon, SparklesIcon } from '@hugeicons/core-free-icons';
+import { Home01Icon, Timer02Icon, UserLove01Icon, SparklesIcon, Target02Icon } from '@hugeicons/core-free-icons';
 
-export type Tab = 'today' | 'focus' | 'together' | 'momo';
+export type Tab = 'today' | 'goals' | 'focus' | 'together' | 'momo';
 
 const TABS: { key: Tab; icon: typeof Home01Icon; label: string }[] = [
   { key: 'today', icon: Home01Icon, label: 'Today' },
+  { key: 'goals', icon: Target02Icon, label: 'Goals' },
   { key: 'focus', icon: Timer02Icon, label: 'Focus' },
   { key: 'together', icon: UserLove01Icon, label: 'Together' },
   { key: 'momo', icon: SparklesIcon, label: 'Momo' },
@@ -25,7 +26,7 @@ export default function BottomNav({ tab, setTab }: { tab: Tab; setTab: (t: Tab) 
               onClick={() => setTab(t.key)}
               aria-label={t.label}
               aria-current={active ? 'page' : undefined}
-              className="relative flex h-12 items-center gap-2 rounded-full px-4 text-sm font-bold"
+              className="relative flex h-12 items-center gap-2 rounded-full px-3.5 text-sm font-bold"
             >
               {active && (
                 <motion.span

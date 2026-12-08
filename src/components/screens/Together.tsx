@@ -9,11 +9,14 @@ import PulseHeart from '../bits/PulseHeart';
 import { Card, Label, Avatar } from '../ui';
 import { questionOfDay } from '@/lib/data';
 import { useCouple } from '@/lib/store';
+import { useGoals } from '@/lib/goals';
+import { GoalCard } from './Goals';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
 export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   const t = THEMES[mode];
   const data = useCouple();
+  const goals = useGoals();
   const tracking = data.canSee;
   const week = data.week;
   const mine = week.mine;
@@ -92,6 +95,18 @@ export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
               </div>
               <p className="mt-3 text-xs text-[var(--mm-soft)]">Not a race — something to talk about on your call 📞</p>
             </Card>
+
+            {/* Partner's shared goals */}
+            {goals.partner.length > 0 && (
+              <Card>
+                <Label>{t.partner}&apos;s goals</Label>
+                <div className="mt-3 flex flex-col gap-3">
+                  {goals.partner.map((goal) => (
+                    <GoalCard key={goal.id} goal={goal} color={partnerColor[mode]} />
+                  ))}
+                </div>
+              </Card>
+            )}
 
             {/* Partner's day */}
             <Card>

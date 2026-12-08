@@ -11,6 +11,7 @@ import ClickSpark, { type ClickSparkHandle } from '../bits/ClickSpark';
 import { Card, Label, Avatar, World } from '../ui';
 import { rhythms, type Rhythm } from '@/lib/data';
 import { useCouple } from '@/lib/store';
+import { useGoals } from '@/lib/goals';
 import { SharingStatus, LockedPartner, ViewingUntil } from '../Access';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
@@ -40,6 +41,7 @@ export default function Today({
 }) {
   const t = THEMES[mode];
   const data = useCouple();
+  const goals = useGoals();
   const tasks = data.myTasks;
   const [draft, setDraft] = useState('');
   const [minimum, setMinimum] = useState(false);
@@ -191,6 +193,35 @@ export default function Today({
 
         <SharingStatus mode={mode} />
       </Card>
+
+      {/* From your goals */}
+      {goals.todayTasks.length > 0 && (
+        <Card delay={0.12}>
+          <Label>From your goals</Label>
+          <div className="mt-3 flex flex-col gap-3">
+            {goals.todayTasks.map((x) => (
+              <div key={x.id}>
+                <SpringCheck
+                  label={x.text}
+                  checked={x.status === 'done'}
+                  onChange={(d) => void goals.toggleTask(x.id, d)}
+                  color="var(--mm-ink)"
+                  fillColor="var(--mm-accent)"
+                  checkColor="#ffffff"
+                  fontSize={15}
+                  boxSize={24}
+                  boxRadius={mode === 'her' ? 8 : 6}
+                />
+                <div className="ml-9 mt-0.5 text-[11px] font-semibold text-[var(--mm-soft)]">
+                  {x.carried ? '↩︎ from yesterday · ' : ''}
+                  {x.goalTitle}
+                  {x.minutes ? ` · ${x.minutes}m` : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Partner */}
       <Card delay={0.15}>

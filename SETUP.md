@@ -76,3 +76,32 @@ To check it's working, open **Vercel → Settings → Cron Jobs**. The latest ru
 3. On your phone, tap **Share progress**. Neha's phone should show "Anurag wants to share progress with you 🤝".
 4. Neha taps **Share for 24h**. Now you **both** see each other's tasks, focus time and check-ins (except private ones) for 24 hours.
 5. Open **Together** on your phone. Neha's Today screen should then say "Anurag saw your day · until …". Either of you can tap **Stop**, and it stops for both.
+
+---
+
+# Setup: Releases 2 + 3 (Goal Coach)
+
+## 1. Add the goal tables
+In Supabase **SQL Editor** → **New query**, paste the whole of `supabase/migrations/0002_release2_goals.sql` → **Run**.
+
+## 2. Get a Gemini API key
+1. Go to **aistudio.google.com** and sign in with Google.
+2. **Get API key → Create API key**.
+3. To use the paid tier (higher limits), add billing to that Google Cloud project. For two people the cost is a few rupees a month.
+
+## 3. Add it to Vercel
+In **Vercel → Settings → Environment Variables**:
+- `GEMINI_API_KEY`: the key. **Server only:** never give it the `NEXT_PUBLIC_` prefix.
+- Optional: `GEMINI_MODEL` (plans; default `gemini-3.8-flash`) and `GEMINI_MODEL_FAST` (questions and weekly tasks; default `gemini-3.5-flash-lite`). If Google renames or retires a model, change these without touching code. The app also falls back to other models on its own.
+
+Then **Redeploy**.
+
+Without a key, the Goal Coach still works, but it uses general questions and a sample plan.
+
+## How it works
+- **Goals tab → New goal:** write the big goal and why it matters. Momo asks 4–6 questions made for that goal, then asks your hours per week and deadline, and builds a path: **phases → weeks → max 3 tasks a day**. You can ask for it lighter or harder before accepting.
+- **Today** shows today's goal tasks (plus yesterday's unfinished ones).
+- **Every new week**, Momo plans that week's tasks based on how last week went. It goes lighter if you finished under half, a bit more ambitious if you finished almost everything.
+- **Something changed:** say what changed. Momo shows what carries over, what's dropped and what's new before you accept. Finished work is always kept. The plan becomes v2, v3… with the reason recorded.
+- **Sharing:** each goal has its own "Include in sharing" switch. The other person sees it only during an accepted 24h share, and your answers to Momo's questions are never shared.
+- The Gemini key is only ever used by the app's server, and only for a logged-in one of you.

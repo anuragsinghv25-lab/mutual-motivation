@@ -9,6 +9,8 @@ import Today from './screens/Today';
 import Focus from './screens/Focus';
 import Together from './screens/Together';
 import Comfort from './screens/Comfort';
+import Goals from './screens/Goals';
+import { GoalsProvider } from '@/lib/goals';
 import { CheckInSheet, FeedbackSheet, AccountSheet } from './Sheets';
 import { AccessPrompt } from './Access';
 import { SecurityNotice, useSecurityEvents } from './Security';
@@ -217,6 +219,7 @@ export default function App() {
           )}
           {phase === 'app' && user && (
             <CoupleProvider key={`${user}-${userId ?? 'demo'}`} side={user} userId={userId}>
+              <GoalsProvider key={`g-${user}-${userId ?? 'demo'}`} side={user} userId={userId}>
               <motion.div key="app" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                 {/* top bar */}
                 <div className="flex items-center justify-between px-5 pt-[max(14px,env(safe-area-inset-top))]">
@@ -253,6 +256,7 @@ export default function App() {
                     className="flex-1 px-5 pb-32 pt-3"
                   >
                     {tab === 'today' && <Today mode={user} rhythm={rhythm} onCheckIn={() => setCheckIn(true)} />}
+                    {tab === 'goals' && <Goals mode={user} />}
                     {tab === 'focus' && <Focus mode={user} />}
                     {tab === 'together' && <Together mode={user} />}
                     {tab === 'momo' && <Comfort mode={user} rhythm={rhythm} setRhythm={setRhythm} />}
@@ -267,6 +271,7 @@ export default function App() {
                   <AccountSheet mode={user} events={securityEvents} open={account} onOpenChange={setAccount} onChangePin={savePin} onSignOut={() => void signOut()} />
                 )}
               </motion.div>
+              </GoalsProvider>
             </CoupleProvider>
           )}
         </AnimatePresence>
