@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { motion } from 'motion/react';
 import SquishSwitch from './bits/SquishSwitch';
+import { ChoosePin } from './Pin';
 import { THEMES, type Mode } from '@/lib/theme';
 import { useCouple } from '@/lib/store';
 
@@ -139,6 +140,61 @@ export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode
         <button onClick={send} className="h-14 rounded-full bg-[#25D366] text-lg font-bold text-white">
           Send on WhatsApp
         </button>
+      </div>
+    </BottomSheet>
+  );
+}
+
+/** You: change PIN, sign out. */
+export function AccountSheet({
+  mode,
+  open,
+  onOpenChange,
+  onChangePin,
+  onSignOut,
+}: {
+  mode: Exclude<Mode, 'neutral'>;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onChangePin: (pin: string) => Promise<string | null>;
+  onSignOut: () => void;
+}) {
+  const [view, setView] = useState<'menu' | 'pin' | 'done'>('menu');
+  const close = (v: boolean) => {
+    onOpenChange(v);
+    if (!v) setTimeout(() => setView('menu'), 300);
+  };
+
+  return (
+    <BottomSheet isOpen={open} onOpenChange={close} label="You" height="hug">
+      <div className="mm-root flex flex-col gap-3 px-1 pb-4" style={{ background: 'transparent' }}>
+        {view === 'menu' && (
+          <>
+            <div className="text-xl font-extrabold">{THEMES[mode].user}</div>
+            <button onClick={() => setView('pin')} className="h-14 rounded-2xl bg-[var(--mm-primary-soft)] text-left px-4 font-bold text-[var(--mm-primary-ink)]">
+              🔑 Change my PIN
+            </button>
+            <button onClick={onSignOut} className="h-14 rounded-2xl bg-[var(--mm-primary-soft)] text-left px-4 font-bold text-[var(--mm-primary-ink)]">
+              👋 Sign out
+            </button>
+          </>
+        )}
+        {view === 'pin' && (
+          <ChoosePin
+            title="Choose a new PIN"
+            onSave={async (pin) => {
+              const err = await onChangePin(pin);
+              if (!err) setView('done');
+              return err;
+            }}
+          />
+        )}
+        {view === 'done' && (
+          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="py-8 text-center">
+            <div className="text-5xl">🔐</div>
+            <div className="mt-3 text-xl font-extrabold">New PIN saved</div>
+          </motion.div>
+        )}
       </div>
     </BottomSheet>
   );

@@ -3,26 +3,34 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import SoftAurora from './bits/SoftAurora';
-import { LoadingScreen, GreetScreen, JourneyScreen, LoginScreen } from './Intro';
+import { LoadingScreen, GreetScreen, JourneyScreen, LoginScreen, SetPinScreen } from './Intro';
 import BottomNav, { type Tab } from './BottomNav';
 import Today from './screens/Today';
 import Focus from './screens/Focus';
 import Together from './screens/Together';
 import Comfort from './screens/Comfort';
-import { CheckInSheet, FeedbackSheet } from './Sheets';
+import { CheckInSheet, FeedbackSheet, AccountSheet } from './Sheets';
 import { AccessPrompt } from './Access';
 import { THEMES, type Mode } from '@/lib/theme';
 import type { Rhythm } from '@/lib/data';
 import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
 import { CoupleProvider, type Side } from '@/lib/store';
 
-type Phase = 'loading' | 'greet' | 'login' | 'journey' | 'app';
+type Phase = 'loading' | 'greet' | 'login' | 'setpin' | 'journey' | 'app';
 
 /** Looks up the signed-in user's side and whether they've seen the intro. */
-async function loadProfile(userId: string): Promise<{ side: Side; onboarded: boolean } | null> {
+async function loadProfile(userId: string): Promise<{ side: Side; onboarded: boolean; mustSetPin: boolean } | null> {
   if (!supabase) return null;
-  const { data } = await supabase.from('profiles').select('side, onboarded').eq('id', userId).maybeSingle();
-  return data ? { side: data.side as Side, onboarded: data.onboarded } : null;
+  const { data } = await supabase.from('profiles').select('side, onboarded, must_set_pin').eq('id', userId).maybeSingle();
+  return data ? { side: data.side as Side, onboarded: data.onboarded, mustSetPin: data.must_set_pin } : null;
+}
+
+/** Sets the signed-in user's PIN (it's their Supabase password). */
+async function savePin(pin: string): Promise<string | null> {
+  if (!supabase) return 'Not connected';
+  const { error } = await supabase.auth.updateUser({ password: pin });
+  if (error) return /different/i.test(error.message) ? 'That’s your current PIN — pick a new one.' : 'Couldn’t save that PIN. Try another?';
+  return null;
 }
 
 export default function App() {
@@ -33,6 +41,8 @@ export default function App() {
   const [rhythm, setRhythm] = useState<Rhythm>('steady');
   const [checkIn, setCheckIn] = useState(false);
   const [review, setReview] = useState(false);
+  const [account, setAccount] = useState(false);
+  const [onboarded, setOnboarded] = useState(false);
 
   // Mode tokens live on <html> so portalled sheets pick them up too.
   useEffect(() => {
@@ -47,7 +57,8 @@ export default function App() {
     if (!profile) return 'This login isn’t linked to the app yet.';
     setUserId(uid);
     setMode(profile.side);
-    setPhase(profile.onboarded ? 'app' : 'journey');
+    setOnboarded(profile.onboarded);
+    setPhase(profile.mustSetPin ? 'setpin' : profile.onboarded ? 'app' : 'journey');
     return null;
   }, []);
 
@@ -67,11 +78,19 @@ export default function App() {
     setPhase(isLive ? 'login' : 'journey');
   };
 
-  const signIn = async (password: string) => {
+  const signIn = async (pin: string) => {
     if (!supabase || mode === 'neutral') return 'Not connected';
-    const { data, error } = await supabase.auth.signInWithPassword({ email: LOGIN_EMAIL[mode], password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email: LOGIN_EMAIL[mode], password: pin });
     if (error || !data.user) return 'Hmm, that’s not it. Try again?';
     return enter(data.user.id);
+  };
+
+  const setFirstPin = async (pin: string) => {
+    const err = await savePin(pin);
+    if (err) return err;
+    if (supabase && userId) await supabase.from('profiles').update({ must_set_pin: false }).eq('id', userId);
+    setPhase(onboarded ? 'app' : 'journey');
+    return null;
   };
 
   const finishJourney = async () => {
@@ -80,6 +99,7 @@ export default function App() {
   };
 
   const signOut = async () => {
+    setAccount(false);
     await supabase?.auth.signOut();
     setUserId(null);
     setMode('neutral');
@@ -128,6 +148,7 @@ export default function App() {
               }}
             />
           )}
+          {phase === 'setpin' && user && <SetPinScreen key="setpin" mode={user} onSave={setFirstPin} />}
           {phase === 'journey' && user && (
             <motion.div key="journey" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <JourneyScreen mode={user} onDone={() => void finishJourney()} />
@@ -139,8 +160,8 @@ export default function App() {
                 {/* top bar */}
                 <div className="flex items-center justify-between px-5 pt-[max(14px,env(safe-area-inset-top))]">
                   {isLive ? (
-                    <button onClick={() => void signOut()} className="mm-glass rounded-full px-3 py-1.5 text-xs font-bold text-[var(--mm-soft)]">
-                      Sign out
+                    <button onClick={() => setAccount(true)} className="mm-glass rounded-full px-3 py-1.5 text-xs font-bold text-[var(--mm-soft)]">
+                      ⚙︎ {theme.user}
                     </button>
                   ) : (
                     <button
@@ -179,6 +200,9 @@ export default function App() {
                 <BottomNav tab={tab} setTab={setTab} />
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
                 <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />
+                {isLive && (
+                  <AccountSheet mode={user} open={account} onOpenChange={setAccount} onChangePin={savePin} onSignOut={() => void signOut()} />
+                )}
               </motion.div>
             </CoupleProvider>
           )}

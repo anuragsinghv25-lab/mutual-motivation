@@ -219,7 +219,7 @@ export default function Today({
                 {partnerDone}/{data.partnerTasks.length} tasks · {data.partnerFocusToday}m focus
                 {data.partnerStudying && <span className="text-emerald-500"> · studying now</span>}
               </div>
-              <div className="mt-2"><ViewingUntil mode={mode} /></div>
+              <div className="mt-2"><ViewingUntil /></div>
               {data.partnerCheckin?.line && (
                 <div className="mt-2 rounded-2xl bg-[var(--mm-primary-soft)] px-3 py-2 text-sm">“{data.partnerCheckin.line}”</div>
               )}

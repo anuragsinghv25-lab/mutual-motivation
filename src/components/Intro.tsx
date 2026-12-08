@@ -18,6 +18,7 @@ import BlurText from './bits/BlurText';
 import ShinyText from './bits/ShinyText';
 import ClickSpark, { type ClickSparkHandle } from './bits/ClickSpark';
 import { journeySlides } from '@/lib/data';
+import { PinPad, ChoosePin } from './Pin';
 import { THEMES, type Mode } from '@/lib/theme';
 
 /* ---------------- Loading ---------------- */
@@ -217,18 +218,16 @@ export function LoginScreen({
 }: {
   mode: Exclude<Mode, 'neutral'>;
   onBack: () => void;
-  onSignIn: (password: string) => Promise<string | null>;
+  onSignIn: (pin: string) => Promise<string | null>;
 }) {
-  const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
 
-  const submit = async () => {
-    if (!pw || busy) return;
+  const submit = async (pin: string) => {
     setBusy(true);
     setError(null);
-    const err = await onSignIn(pw);
+    const err = await onSignIn(pin);
     setBusy(false);
     if (err) {
       setError(err);
@@ -237,37 +236,32 @@ export function LoginScreen({
   };
 
   return (
-    <motion.div className="flex flex-1 flex-col items-center justify-center px-6" exit={{ opacity: 0 }}>
-      <Mascot mode={mode} mood={error ? 'sleepy' : 'happy'} size={180} />
-      <motion.div
-        key={shake}
-        animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}}
-        transition={{ duration: 0.4 }}
-        className="mm-card mt-6 w-full max-w-[340px] p-5"
-      >
-        <div className="text-center text-xl font-extrabold">Psst… secret word? 🤫</div>
-        <input
-          type="password"
-          autoFocus
-          value={pw}
-          onChange={(e) => setPw(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && void submit()}
-          placeholder="Password"
-          className="mt-4 h-12 w-full rounded-2xl bg-[var(--mm-primary-soft)] px-4 text-center text-lg outline-none placeholder:text-[var(--mm-soft)]"
-        />
-        {error && <div className="mt-2 text-center text-sm font-semibold text-[var(--mm-primary-ink)]">{error}</div>}
-        <motion.button
-          whileTap={{ scale: 0.96 }}
-          onClick={() => void submit()}
-          disabled={busy}
-          className="mt-4 h-12 w-full rounded-full bg-[var(--mm-primary)] font-bold text-white disabled:opacity-60"
-        >
-          {busy ? 'Checking…' : 'Let me in'}
-        </motion.button>
-      </motion.div>
-      <button onClick={onBack} className="mt-5 text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
+    <motion.div className="flex flex-1 flex-col items-center justify-center px-6 py-6" exit={{ opacity: 0 }}>
+      <Mascot mode={mode} mood={error ? 'sleepy' : 'happy'} size={130} />
+      <div className="mt-3 text-center text-xl font-extrabold">Hi {THEMES[mode].user}! Your PIN? 🤫</div>
+      <div className="mt-1 h-5 text-center text-sm font-semibold text-[var(--mm-primary-ink)]">{busy ? 'Checking…' : error}</div>
+      <div className="mt-5">
+        <PinPad onComplete={(p) => void submit(p)} disabled={busy} shakeKey={shake} />
+      </div>
+      <button onClick={onBack} className="mt-6 text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
         Not {THEMES[mode].user}?
       </button>
+    </motion.div>
+  );
+}
+
+/* ---------------- First login: set your own PIN ---------------- */
+
+export function SetPinScreen({ mode, onSave }: { mode: Exclude<Mode, 'neutral'>; onSave: (pin: string) => Promise<string | null> }) {
+  return (
+    <motion.div className="flex flex-1 flex-col items-center justify-center px-6 py-6" exit={{ opacity: 0 }}>
+      <Mascot mode={mode} mood="cheer" size={120} />
+      <p className="mt-2 max-w-[280px] text-center text-sm text-[var(--mm-soft)]">
+        You&apos;re in with a temporary PIN. Pick your own, one that only you know.
+      </p>
+      <div className="mt-5">
+        <ChoosePin onSave={onSave} title="Choose your own PIN" />
+      </div>
     </motion.div>
   );
 }

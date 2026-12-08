@@ -15,7 +15,7 @@ export function untilLabel(iso: string) {
   return `${sameDay ? 'today' : 'tomorrow'} ${time}`;
 }
 
-/** Pops up when the other person asks to see your progress. */
+/** Pops up when the other person offers to share progress. */
 export function AccessPrompt({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   const { access, actions } = useCouple();
   const t = THEMES[mode];
@@ -34,8 +34,8 @@ export function AccessPrompt({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
             <div className="flex items-center gap-3">
               <Mascot mode={mode} mood="wave" size={56} float={false} />
               <div className="flex-1">
-                <div className="font-extrabold leading-tight">{t.partner} wants to see your progress 👀</div>
-                <div className="mt-0.5 text-xs text-[var(--mm-soft)]">Tasks, focus and check-ins for 24 hours. Private notes stay private.</div>
+                <div className="font-extrabold leading-tight">{t.partner} wants to share progress with you 🤝</div>
+                <div className="mt-0.5 text-xs text-[var(--mm-soft)]">You&apos;ll both see each other&apos;s tasks, focus and check-ins for 24 hours. Private notes stay private.</div>
               </div>
             </div>
             <div className="flex gap-2">
@@ -49,7 +49,7 @@ export function AccessPrompt({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
                 onClick={() => void actions.respondAccess(access.incoming!.id, true)}
                 className="h-11 flex-[1.4] rounded-full bg-[var(--mm-primary)] text-sm font-bold text-white"
               >
-                Allow for 24h
+                Share for 24h
               </button>
             </div>
           </div>
@@ -59,7 +59,7 @@ export function AccessPrompt({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   );
 }
 
-/** Shown instead of the other person's progress until they allow it. */
+/** Shown instead of the other person's progress when you're not sharing. */
 export function LockedPartner({ mode, compact = false }: { mode: Exclude<Mode, 'neutral'>; compact?: boolean }) {
   const { access, actions } = useCouple();
   const t = THEMES[mode];
@@ -69,9 +69,9 @@ export function LockedPartner({ mode, compact = false }: { mode: Exclude<Mode, '
         <HugeiconsIcon icon={LockIcon} size={20} />
       </div>
       <div className="flex-1">
-        <div className="font-extrabold">{t.partner}&apos;s day is private</div>
+        <div className="font-extrabold">Not sharing right now</div>
         <div className="text-xs font-semibold text-[var(--mm-soft)]">
-          {access.myRequestPending ? `Asked · waiting for ${t.partner}` : 'Ask, and they decide'}
+          {access.myRequestPending ? `Waiting for ${t.partner} to accept` : `Share with ${t.partner} for 24 hours`}
         </div>
       </div>
       {access.myRequestPending ? (
@@ -84,38 +84,38 @@ export function LockedPartner({ mode, compact = false }: { mode: Exclude<Mode, '
           onClick={() => void actions.requestAccess()}
           className="rounded-full bg-[var(--mm-primary)] px-4 py-2 text-sm font-bold text-white"
         >
-          Ask to see
+          Share progress
         </motion.button>
       )}
     </div>
   );
 }
 
-/** "Visible until …" pill for the viewer. */
-export function ViewingUntil({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
+/** Small "sharing until …" pill. */
+export function ViewingUntil() {
   const { access } = useCouple();
-  if (!access.canSeeUntil) return null;
+  if (!access.sharedUntil) return null;
   return (
     <span className="mm-chip inline-flex items-center gap-1">
-      <HugeiconsIcon icon={EyeIcon} size={12} /> {THEMES[mode].partner} allowed · until {untilLabel(access.canSeeUntil)}
+      <HugeiconsIcon icon={EyeIcon} size={12} /> sharing · until {untilLabel(access.sharedUntil)}
     </span>
   );
 }
 
-/** For the owner: who can see me, until when, whether they looked. */
+/** On your own Today card: are we sharing, did they look, stop early. */
 export function SharingStatus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   const { access, actions, seenByPartnerAt, cheersToday } = useCouple();
   const t = THEMES[mode];
-  if (!access.sharingUntil && cheersToday === 0) return null;
+  if (!access.sharedUntil && cheersToday === 0) return null;
   return (
     <div className="mt-4 flex flex-col gap-1 border-t border-[var(--mm-line)] pt-3 text-xs font-semibold text-[var(--mm-soft)]">
-      {access.sharingUntil && (
+      {access.sharedUntil && (
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1">
             <HugeiconsIcon icon={EyeIcon} size={14} />
-            {seenByPartnerAt ? `${t.partner} saw your day · ${timeAgo(seenByPartnerAt)}` : `${t.partner} can see your day`}
+            {seenByPartnerAt ? `${t.partner} saw your day · ${timeAgo(seenByPartnerAt)}` : `Sharing with ${t.partner}`}
             {' · until '}
-            {untilLabel(access.sharingUntil)}
+            {untilLabel(access.sharedUntil)}
           </span>
           <button onClick={() => void actions.revokeAccess()} className="shrink-0 underline underline-offset-4">
             Stop

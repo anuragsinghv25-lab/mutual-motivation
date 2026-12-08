@@ -17,13 +17,12 @@ export interface CoupleData {
   live: boolean;
   ready: boolean;
   side: Side;
-  /** true while I may see the other person's progress (approved 24h window) */
+  /** true while you're sharing with each other (an accepted 24h window, always both ways) */
   canSee: boolean;
   access: {
-    canSeeUntil: string | null; // my view of them ends at
-    myRequestPending: boolean; // I asked, waiting for them
-    incoming: { id: string } | null; // they asked me
-    sharingUntil: string | null; // their view of me ends at
+    sharedUntil: string | null; // when the current 24h share ends
+    myRequestPending: boolean; // I offered, waiting for them to accept
+    incoming: { id: string } | null; // they offered, waiting for me
   };
   myTasks: DayTask[];
   partnerTasks: DayTask[];
@@ -83,12 +82,11 @@ function useDemo(side: Side): CoupleData {
   });
   const [focus, setFocus] = useState(side === 'her' ? 50 : 85);
   const [now] = useState(() => Date.now());
-  const [canSeeUntil, setCanSeeUntil] = useState<string | null>(null);
+  const [sharedUntil, setSharedUntil] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [incoming, setIncoming] = useState<{ id: string } | null>(null);
-  const [sharingUntil, setSharingUntil] = useState<string | null>(null);
 
-  // Demo: the other person asks to see your progress a few seconds in.
+  // Demo: the other person offers to share a few seconds in.
   useEffect(() => {
     const id = setTimeout(() => setIncoming({ id: 'demo' }), 7000);
     return () => clearTimeout(id);
@@ -107,8 +105,8 @@ function useDemo(side: Side): CoupleData {
     live: false,
     ready: true,
     side,
-    canSee: canSeeUntil !== null,
-    access: { canSeeUntil, myRequestPending: pending, incoming, sharingUntil },
+    canSee: sharedUntil !== null,
+    access: { sharedUntil, myRequestPending: pending, incoming },
     myTasks,
     partnerTasks: sampleTasks[other],
     myFocusToday: focus,
@@ -127,19 +125,24 @@ function useDemo(side: Side): CoupleData {
       removeTask: async (id) => persist(myTasks.filter((t) => t.id !== id)),
       saveCheckin: async () => {},
       requestAccess: async () => {
+        if (incoming) {
+          setIncoming(null);
+          setSharedUntil(in24h());
+          return;
+        }
         setPending(true);
-        // Demo: they say yes after a moment.
+        // Demo: they accept after a moment.
         setTimeout(() => {
           setPending(false);
-          setCanSeeUntil(in24h());
+          setSharedUntil(in24h());
         }, 2500);
       },
       cancelRequest: async () => setPending(false),
       respondAccess: async (_id, allow) => {
         setIncoming(null);
-        if (allow) setSharingUntil(in24h());
+        if (allow) setSharedUntil(in24h());
       },
-      revokeAccess: async () => setSharingUntil(null),
+      revokeAccess: async () => setSharedUntil(null),
       logFocus: async (m) => setFocus((f) => f + m),
       setStudying: () => {},
       cheer: async () => {},
@@ -165,7 +168,7 @@ interface Snapshot {
 
 const emptySnap: Snapshot = {
   partnerId: null,
-  access: { canSeeUntil: null, myRequestPending: false, incoming: null, sharingUntil: null },
+  access: { sharedUntil: null, myRequestPending: false, incoming: null },
   createdAt: null,
   myTasks: [],
   partnerTasks: [],
@@ -216,13 +219,12 @@ function useLive(side: Side, userId: string): CoupleData {
     const reqs = requests.data ?? [];
     const live = (r: (typeof reqs)[number]) => r.status === 'approved' && r.expires_at && Date.parse(r.expires_at) > nowMs;
     const access: CoupleData['access'] = {
-      canSeeUntil: reqs.find((r) => r.requester === userId && live(r))?.expires_at ?? null,
+      sharedUntil: reqs.find(live)?.expires_at ?? null,
       myRequestPending: reqs.some((r) => r.requester === userId && r.status === 'pending'),
       incoming: (() => {
         const r = reqs.find((x) => x.owner === userId && x.status === 'pending');
         return r ? { id: r.id } : null;
       })(),
-      sharingUntil: reqs.find((r) => r.owner === userId && live(r))?.expires_at ?? null,
     };
 
     const rows = tasks.data ?? [];
@@ -349,15 +351,15 @@ function useLive(side: Side, userId: string): CoupleData {
     live: true,
     ready,
     side,
-    canSee: snap.access.canSeeUntil !== null,
+    canSee: snap.access.sharedUntil !== null,
     access: snap.access,
     myTasks: snap.myTasks,
     partnerTasks: snap.partnerTasks,
     myFocusToday: sum(isMe, today),
     partnerFocusToday: sum(isPartner, today),
     week: { labels: last7Labels(), mine: days.map((d) => sum(isMe, d)), theirs: days.map((d) => sum(isPartner, d)) },
-    partnerCheckin: snap.access.canSeeUntil ? snap.partnerCheckin : null,
-    partnerStudying: snap.access.canSeeUntil ? studying : null,
+    partnerCheckin: snap.access.sharedUntil ? snap.partnerCheckin : null,
+    partnerStudying: snap.access.sharedUntil ? studying : null,
     seenByPartnerAt: snap.seenAt && snap.seenAt.slice(0, 10) >= istDay(-1) ? snap.seenAt : null,
     cheersToday: snap.cheersToday,
     wins: snap.wins.map((w) => ({ who: w.user_id === userId ? 'you' : 'partner', text: w.text, ago: timeAgo(w.done_at) })),

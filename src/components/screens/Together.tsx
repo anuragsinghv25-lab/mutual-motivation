@@ -40,8 +40,8 @@ export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
               <HugeiconsIcon icon={EyeIcon} size={22} />
             </div>
             <div className="flex-1">
-              <div className="font-extrabold">You can see {t.partner}&apos;s progress</div>
-              <div className="mt-1"><ViewingUntil mode={mode} /></div>
+              <div className="font-extrabold">Sharing with {t.partner}</div>
+              <div className="mt-1"><ViewingUntil /></div>
             </div>
           </div>
         ) : (

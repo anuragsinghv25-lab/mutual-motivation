@@ -18,11 +18,14 @@ create table if not exists public.profiles (
   side         text not null unique check (side in ('her', 'him')),
   display_name text not null,
   onboarded    boolean not null default false,
+  must_set_pin boolean not null default true, -- first login asks each person to set their own PIN
   created_at   timestamptz not null default now()
 );
+alter table public.profiles add column if not exists must_set_pin boolean not null default true;
 
--- Access requests: nobody sees the other's progress by default.
--- One asks → the other taps Allow → the asker can see everything for 24 hours.
+-- Sharing: progress is private by default.
+-- One taps "Share progress" → the other taps "Share for 24h" → BOTH see each other for 24 hours.
+-- (requester = who offered to share, owner = who was asked to accept)
 create table if not exists public.access_requests (
   id         uuid primary key default gen_random_uuid(),
   requester  uuid not null references public.profiles (id) on delete cascade,
@@ -99,23 +102,32 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles where id = auth.uid())
 $$;
 
--- Can the signed-in user see this person's progress right now?
+-- Is there an accepted, unexpired share between me and this person? (always mutual)
 create or replace function public.can_view(target uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.access_requests
-    where requester = auth.uid() and owner = target
-      and status = 'approved' and expires_at > now()
+    where status = 'approved' and expires_at > now()
+      and ((requester = auth.uid() and owner = target) or (requester = target and owner = auth.uid()))
   )
 $$;
 
--- Ask the other person for access (re-asking while one is pending is a no-op).
+-- Offer to share. If the other person already offered, this accepts theirs instead.
 create or replace function public.request_access() returns uuid
 language plpgsql security definer set search_path = public as $$
 declare partner uuid; rid uuid;
 begin
   select id into partner from public.profiles where id <> auth.uid() limit 1;
   if partner is null or not public.is_member() then raise exception 'not allowed'; end if;
+
+  select id into rid from public.access_requests where requester = partner and owner = auth.uid() and status = 'pending';
+  if rid is not null then
+    update public.access_requests
+       set status = 'approved', decided_at = now(), expires_at = now() + interval '24 hours'
+     where id = rid;
+    return rid;
+  end if;
+
   select id into rid from public.access_requests where requester = auth.uid() and owner = partner and status = 'pending';
   if rid is null then
     insert into public.access_requests (requester, owner) values (auth.uid(), partner) returning id into rid;
@@ -123,7 +135,7 @@ begin
   return rid;
 end $$;
 
--- The owner answers. Allow always means exactly 24 hours, set by the server.
+-- The other person answers. Accepting always means exactly 24 hours, set by the server.
 create or replace function public.respond_access(request_id uuid, allow boolean) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -134,15 +146,15 @@ begin
    where id = request_id and owner = auth.uid() and status = 'pending';
 end $$;
 
--- The owner can stop sharing early.
+-- Either person can stop sharing early; it stops for both.
 create or replace function public.revoke_access() returns void
 language plpgsql security definer set search_path = public as $$
 begin
   update public.access_requests set status = 'revoked', expires_at = now()
-   where owner = auth.uid() and status = 'approved' and expires_at > now();
+   where (owner = auth.uid() or requester = auth.uid()) and status = 'approved' and expires_at > now();
 end $$;
 
--- The asker can take a pending request back.
+-- Take back an offer that hasn't been accepted yet.
 create or replace function public.cancel_request() returns void
 language plpgsql security definer set search_path = public as $$
 begin

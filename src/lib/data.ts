@@ -99,5 +99,5 @@ export const journeySlides = [
   { icon: 'focus', title: 'Focus side by side', body: 'See when the other is studying. Tap to join in.' },
   { icon: 'restart', title: 'Missed a day? No drama', body: 'Never miss twice. Every Monday is a fresh start.' },
   { icon: 'heart', title: 'Momo gets you', body: 'It reads your rhythm and sends comfort when you need it.' },
-  { icon: 'grow', title: 'Your day, your call', body: 'Ask to see each other’s progress. They tap Allow — and it’s open for 24 hours.' },
+  { icon: 'grow', title: 'Share when you want', body: 'Tap Share progress. Once the other accepts, you both see each other’s day for 24 hours.' },
 ];
