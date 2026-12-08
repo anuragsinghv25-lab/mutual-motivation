@@ -17,7 +17,14 @@ export interface CoupleData {
   live: boolean;
   ready: boolean;
   side: Side;
-  tracking: boolean;
+  /** true while I may see the other person's progress (approved 24h window) */
+  canSee: boolean;
+  access: {
+    canSeeUntil: string | null; // my view of them ends at
+    myRequestPending: boolean; // I asked, waiting for them
+    incoming: { id: string } | null; // they asked me
+    sharingUntil: string | null; // their view of me ends at
+  };
   myTasks: DayTask[];
   partnerTasks: DayTask[];
   myFocusToday: number;
@@ -35,7 +42,10 @@ export interface CoupleData {
     toggleTask: (id: string, done: boolean) => Promise<void>;
     removeTask: (id: string) => Promise<void>;
     saveCheckin: (c: { energy: number; line: string; isPrivate: boolean }) => Promise<void>;
-    setTracking: (v: boolean) => Promise<void>;
+    requestAccess: () => Promise<void>;
+    cancelRequest: () => Promise<void>;
+    respondAccess: (id: string, allow: boolean) => Promise<void>;
+    revokeAccess: () => Promise<void>;
     logFocus: (minutes: number, planned: number, withPartner: boolean) => Promise<void>;
     setStudying: (v: boolean) => void;
     cheer: () => Promise<void>;
@@ -71,9 +81,19 @@ function useDemo(side: Side): CoupleData {
     } catch {}
     return sampleTasks[side];
   });
-  const [tracking, setTrackingState] = useState(true);
   const [focus, setFocus] = useState(side === 'her' ? 50 : 85);
   const [now] = useState(() => Date.now());
+  const [canSeeUntil, setCanSeeUntil] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [incoming, setIncoming] = useState<{ id: string } | null>(null);
+  const [sharingUntil, setSharingUntil] = useState<string | null>(null);
+
+  // Demo: the other person asks to see your progress a few seconds in.
+  useEffect(() => {
+    const id = setTimeout(() => setIncoming({ id: 'demo' }), 7000);
+    return () => clearTimeout(id);
+  }, []);
+  const in24h = () => new Date(Date.now() + 86_400_000).toISOString();
 
   const persist = (next: DayTask[]) => {
     setMyTasks(next);
@@ -87,7 +107,8 @@ function useDemo(side: Side): CoupleData {
     live: false,
     ready: true,
     side,
-    tracking,
+    canSee: canSeeUntil !== null,
+    access: { canSeeUntil, myRequestPending: pending, incoming, sharingUntil },
     myTasks,
     partnerTasks: sampleTasks[other],
     myFocusToday: focus,
@@ -105,7 +126,20 @@ function useDemo(side: Side): CoupleData {
       toggleTask: async (id, done) => persist(myTasks.map((t) => (t.id === id ? { ...t, done } : t))),
       removeTask: async (id) => persist(myTasks.filter((t) => t.id !== id)),
       saveCheckin: async () => {},
-      setTracking: async (v) => setTrackingState(v),
+      requestAccess: async () => {
+        setPending(true);
+        // Demo: they say yes after a moment.
+        setTimeout(() => {
+          setPending(false);
+          setCanSeeUntil(in24h());
+        }, 2500);
+      },
+      cancelRequest: async () => setPending(false),
+      respondAccess: async (_id, allow) => {
+        setIncoming(null);
+        if (allow) setSharingUntil(in24h());
+      },
+      revokeAccess: async () => setSharingUntil(null),
       logFocus: async (m) => setFocus((f) => f + m),
       setStudying: () => {},
       cheer: async () => {},
@@ -118,7 +152,7 @@ function useDemo(side: Side): CoupleData {
 
 interface Snapshot {
   partnerId: string | null;
-  tracking: boolean;
+  access: CoupleData['access'];
   createdAt: string | null;
   myTasks: DayTask[];
   partnerTasks: DayTask[];
@@ -131,7 +165,7 @@ interface Snapshot {
 
 const emptySnap: Snapshot = {
   partnerId: null,
-  tracking: true,
+  access: { canSeeUntil: null, myRequestPending: false, incoming: null, sharingUntil: null },
   createdAt: null,
   myTasks: [],
   partnerTasks: [],
@@ -153,9 +187,9 @@ function useLive(side: Side, userId: string): CoupleData {
   const load = useCallback(async () => {
     const today = istDay();
     const weekStart = istDay(-6);
-    const [profiles, settings, tasks, focus, wins] = await Promise.all([
+    const [profiles, requests, tasks, focus, wins] = await Promise.all([
       sb.from('profiles').select('id, side, created_at'),
-      sb.from('couple_settings').select('tracking').eq('id', 1).maybeSingle(),
+      sb.from('access_requests').select('id, requester, owner, status, expires_at').in('status', ['pending', 'approved']).order('created_at', { ascending: false }).limit(20),
       sb.from('tasks').select('id, user_id, text, done').eq('day', today).order('created_at'),
       sb.from('focus_sessions').select('user_id, day, minutes').gte('day', weekStart),
       sb.from('tasks').select('user_id, text, done_at').eq('done', true).order('done_at', { ascending: false }).limit(5),
@@ -178,10 +212,23 @@ function useLive(side: Side, userId: string): CoupleData {
       cheersToday = cheers.count ?? 0;
     }
 
+    const nowMs = Date.now();
+    const reqs = requests.data ?? [];
+    const live = (r: (typeof reqs)[number]) => r.status === 'approved' && r.expires_at && Date.parse(r.expires_at) > nowMs;
+    const access: CoupleData['access'] = {
+      canSeeUntil: reqs.find((r) => r.requester === userId && live(r))?.expires_at ?? null,
+      myRequestPending: reqs.some((r) => r.requester === userId && r.status === 'pending'),
+      incoming: (() => {
+        const r = reqs.find((x) => x.owner === userId && x.status === 'pending');
+        return r ? { id: r.id } : null;
+      })(),
+      sharingUntil: reqs.find((r) => r.owner === userId && live(r))?.expires_at ?? null,
+    };
+
     const rows = tasks.data ?? [];
     setSnap({
       partnerId: partner?.id ?? null,
-      tracking: settings.data?.tracking ?? true,
+      access,
       createdAt: me?.created_at ?? null,
       myTasks: rows.filter((t) => t.user_id === userId).map(({ id, text, done }) => ({ id, text, done })),
       partnerTasks: rows.filter((t) => t.user_id !== userId).map(({ id, text, done }) => ({ id, text, done })),
@@ -223,8 +270,10 @@ function useLive(side: Side, userId: string): CoupleData {
     // refresh when the app comes back to the foreground
     const onVis = () => document.visibilityState === 'visible' && refresh();
     document.addEventListener('visibilitychange', onVis);
+    const every = setInterval(refresh, 60_000); // closes expired 24h windows on time
     return () => {
       clearTimeout(timer);
+      clearInterval(every);
       document.removeEventListener('visibilitychange', onVis);
       void sb.removeChannel(db);
       void sb.removeChannel(pres);
@@ -251,9 +300,20 @@ function useLive(side: Side, userId: string): CoupleData {
           { onConflict: 'user_id,day' },
         );
       },
-      setTracking: async (v) => {
-        setSnap((s) => ({ ...s, tracking: v }));
-        await sb.from('couple_settings').update({ tracking: v, updated_by: userId, updated_at: new Date().toISOString() }).eq('id', 1);
+      requestAccess: async () => {
+        await sb.rpc('request_access');
+        await load();
+      },
+      cancelRequest: async () => {
+        await sb.rpc('cancel_request');
+        await load();
+      },
+      respondAccess: async (id, allow) => {
+        await sb.rpc('respond_access', { request_id: id, allow });
+        await load();
+      },
+      revokeAccess: async () => {
+        await sb.rpc('revoke_access');
         await load();
       },
       logFocus: async (minutes, planned, withPartner) => {
@@ -289,14 +349,15 @@ function useLive(side: Side, userId: string): CoupleData {
     live: true,
     ready,
     side,
-    tracking: snap.tracking,
+    canSee: snap.access.canSeeUntil !== null,
+    access: snap.access,
     myTasks: snap.myTasks,
     partnerTasks: snap.partnerTasks,
     myFocusToday: sum(isMe, today),
     partnerFocusToday: sum(isPartner, today),
     week: { labels: last7Labels(), mine: days.map((d) => sum(isMe, d)), theirs: days.map((d) => sum(isPartner, d)) },
-    partnerCheckin: snap.tracking ? snap.partnerCheckin : null,
-    partnerStudying: studying,
+    partnerCheckin: snap.access.canSeeUntil ? snap.partnerCheckin : null,
+    partnerStudying: snap.access.canSeeUntil ? studying : null,
     seenByPartnerAt: snap.seenAt && snap.seenAt.slice(0, 10) >= istDay(-1) ? snap.seenAt : null,
     cheersToday: snap.cheersToday,
     wins: snap.wins.map((w) => ({ who: w.user_id === userId ? 'you' : 'partner', text: w.text, ago: timeAgo(w.done_at) })),

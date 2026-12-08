@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Add01Icon, Moon02Icon, Coffee01Icon, Cancel01Icon, EyeIcon } from '@hugeicons/core-free-icons';
+import { Add01Icon, Moon02Icon, Coffee01Icon, Cancel01Icon } from '@hugeicons/core-free-icons';
 import Mascot, { type MascotMood } from '../Mascot';
 import SpringCheck from '../bits/SpringCheck';
 import PulseHeart from '../bits/PulseHeart';
@@ -11,7 +11,7 @@ import ClickSpark, { type ClickSparkHandle } from '../bits/ClickSpark';
 import { Card, Label, Avatar, World } from '../ui';
 import { rhythms, type Rhythm } from '@/lib/data';
 import { useCouple } from '@/lib/store';
-import { timeAgo } from '@/lib/supabase';
+import { SharingStatus, LockedPartner, ViewingUntil } from '../Access';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
 const moodFor: Record<Rhythm, MascotMood> = {
@@ -184,26 +184,17 @@ export default function Today({
               exit={{ opacity: 0 }}
               className="mt-3 rounded-2xl bg-[var(--mm-primary-soft)] p-3 text-center text-sm font-bold text-[var(--mm-primary-ink)]"
             >
-              All done! {t.partner} will see this 🎉
+              All 3 done! Momo is proud 🎉
             </motion.div>
           )}
         </AnimatePresence>
 
-        {(data.seenByPartnerAt || data.cheersToday > 0) && data.tracking && (
-          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--mm-line)] pt-3 text-xs font-semibold text-[var(--mm-soft)]">
-            {data.seenByPartnerAt && (
-              <span className="flex items-center gap-1">
-                <HugeiconsIcon icon={EyeIcon} size={14} /> {t.partner} saw your day · {timeAgo(data.seenByPartnerAt)}
-              </span>
-            )}
-            {data.cheersToday > 0 && <span>💗 {data.cheersToday} cheer{data.cheersToday > 1 ? 's' : ''} today</span>}
-          </div>
-        )}
+        <SharingStatus mode={mode} />
       </Card>
 
       {/* Partner */}
       <Card delay={0.15}>
-        {data.tracking ? (
+        {data.canSee ? (
           <div className="flex items-start gap-3">
             <div className="relative">
               <Avatar name={t.partner} color={partnerColor[mode]} size={44} />
@@ -228,13 +219,14 @@ export default function Today({
                 {partnerDone}/{data.partnerTasks.length} tasks · {data.partnerFocusToday}m focus
                 {data.partnerStudying && <span className="text-emerald-500"> · studying now</span>}
               </div>
+              <div className="mt-2"><ViewingUntil mode={mode} /></div>
               {data.partnerCheckin?.line && (
                 <div className="mt-2 rounded-2xl bg-[var(--mm-primary-soft)] px-3 py-2 text-sm">“{data.partnerCheckin.line}”</div>
               )}
             </div>
           </div>
         ) : (
-          <div className="text-center text-sm text-[var(--mm-soft)]">Tracking is off. Turn it on in Together to see each other.</div>
+          <LockedPartner mode={mode} />
         )}
       </Card>
 

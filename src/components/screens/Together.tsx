@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { LockIcon, Mail01Icon, EyeIcon } from '@hugeicons/core-free-icons';
-import SquishSwitch from '../bits/SquishSwitch';
+import { LockedPartner, ViewingUntil } from '../Access';
 import PulseHeart from '../bits/PulseHeart';
 import { Card, Label, Avatar } from '../ui';
 import { questionOfDay } from '@/lib/data';
@@ -14,7 +14,7 @@ import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   const t = THEMES[mode];
   const data = useCouple();
-  const { tracking } = data;
+  const tracking = data.canSee;
   const week = data.week;
   const mine = week.mine;
   const theirs = week.theirs;
@@ -32,28 +32,21 @@ export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
     <div className="flex flex-col gap-4">
       <div className="pt-2 text-[34px] font-extrabold leading-none tracking-tight">Together</div>
 
-      {/* Tracking switch */}
+      {/* Access */}
       <Card>
-        <div className="flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[var(--mm-primary-soft)] text-[var(--mm-primary-ink)]">
-            <HugeiconsIcon icon={EyeIcon} size={22} />
+        {data.canSee ? (
+          <div className="flex items-center gap-3">
+            <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[var(--mm-primary-soft)] text-[var(--mm-primary-ink)]">
+              <HugeiconsIcon icon={EyeIcon} size={22} />
+            </div>
+            <div className="flex-1">
+              <div className="font-extrabold">You can see {t.partner}&apos;s progress</div>
+              <div className="mt-1"><ViewingUntil mode={mode} /></div>
+            </div>
           </div>
-          <div className="flex-1">
-            <div className="font-extrabold">Tracking</div>
-            <div className="text-xs font-semibold text-[var(--mm-soft)]">Both of you see each other — always both ways</div>
-          </div>
-          <SquishSwitch
-            checked={tracking}
-            onChange={(v) => void data.actions.setTracking(v)}
-            trackColor="var(--mm-line)"
-            trackOnColor="var(--mm-primary)"
-            thumbColor="#ffffff"
-            thumbOnColor="#ffffff"
-            width={56}
-            height={32}
-            ariaLabel="Tracking"
-          />
-        </div>
+        ) : (
+          <LockedPartner mode={mode} />
+        )}
       </Card>
 
       <AnimatePresence initial={false}>
@@ -173,7 +166,7 @@ export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
         <Label>Wins</Label>
         <ul className="mt-3 flex flex-col gap-3">
           {data.wins.length === 0 && <li className="text-sm text-[var(--mm-soft)]">Finish a task and it shows up here</li>}
-          {data.wins.map((w, k) => (
+          {data.wins.filter((w) => data.canSee || w.who === 'you').map((w, k) => (
             <li key={k} className="flex items-center gap-3">
               <Avatar name={w.who === 'you' ? t.user : t.partner} color={w.who === 'you' ? 'var(--mm-primary)' : partnerColor[mode]} size={32} />
               <div className="flex-1">

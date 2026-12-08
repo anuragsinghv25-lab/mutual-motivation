@@ -1,6 +1,6 @@
 # tiny steps 🌱
 
-A two-person discipline and motivation app: tiny daily tasks, focus side by side, mutual tracking, and Momo, a mascot that reads your rhythm and sends comfort when you need it.
+A two-person discipline and motivation app: tiny daily tasks, focus side by side, progress you share only when asked (24h at a time), and Momo, a mascot that reads your rhythm and sends comfort when you need it.
 
 **Status: Release 1.** Login and real shared data run on Supabase. Without Supabase env vars it falls back to demo mode on sample data.
 
@@ -15,7 +15,7 @@ A two-person discipline and motivation app: tiny daily tasks, focus side by side
 4. The app, with 4 tabs:
    - **Today**: rhythm chip, 66-day journey (her garden / his skyline), 3 tasks with a "2-min day" option, partner card, night check-in
    - **Focus**: timer you hold to start, "Anurag is focusing → Join", minutes focused today
-   - **Together**: tracking switch (always both ways), weekly focus bars, partner's day, a question every 2–3 days (answers hidden until both reply), wins, Sunday letter
+   - **Together**: ask to see the other person's progress (they allow it for 24h), weekly focus bars, partner's day, a question every 2–3 days (answers hidden until both reply), wins, Sunday letter
    - **Momo**: how you seem lately, preview of each rhythm state, swipeable comfort cards, a full-screen breathing hug
 
 The top bar has two prototype-only buttons: peek at the other person's side, and **💬 Review**, which sends feedback over WhatsApp.

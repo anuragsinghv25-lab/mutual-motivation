@@ -44,5 +44,6 @@ To check it's working, open **Vercel → Settings → Cron Jobs**. The latest ru
 ## Check it works
 1. Open the site and tap Momo. It now asks for a password.
 2. Log in as Neha on one phone and as Anurag on another.
-3. Add a task on one phone. It should show up on the other phone's **Together** tab within a second or two.
-4. Open **Together** on your phone. Neha's Today screen should then say "Anurag saw your day".
+3. On your phone, tap **Ask to see**. Neha's phone should show "Anurag wants to see your progress".
+4. Neha taps **Allow for 24h**. Her tasks, focus time and check-ins (except private ones) then appear on your phone.
+5. Open **Together** on your phone. Neha's Today screen should then say "Anurag saw your day · until …". She can tap **Stop** at any time.

@@ -7,6 +7,7 @@ import HoldButton from '../bits/HoldButton';
 import CountUp from '../bits/CountUp';
 import { Card, Label, Avatar } from '../ui';
 import { useCouple } from '@/lib/store';
+import { LockedPartner } from '../Access';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
 const LENGTHS = [15, 25, 45];
@@ -72,6 +73,9 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
 
       {/* Presence */}
       <Card>
+        {!data.canSee ? (
+          <LockedPartner mode={mode} compact />
+        ) : (
         <div className="flex items-center gap-3">
           <div className="relative">
             <Avatar name={t.partner} color={partnerColor[mode]} size={44} />
@@ -81,7 +85,7 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
           </div>
           <div className="flex-1">
             <div className="font-extrabold">{studying ? `${t.partner} is focusing` : `${t.partner} is resting`}</div>
-            <div className="text-xs font-semibold text-[var(--mm-soft)]">{studying ? `${studyingFor} min in · join for company` : 'Start a session and they’ll see you studying'}</div>
+            <div className="text-xs font-semibold text-[var(--mm-soft)]">{studying ? `${studyingFor} min in · join for company` : 'Not studying right now'}</div>
           </div>
           {studying && (
             <motion.button
@@ -93,6 +97,7 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
             </motion.button>
           )}
         </div>
+        )}
       </Card>
 
       {/* Timer */}
@@ -178,12 +183,14 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
               <CountUp to={data.myFocusToday} duration={1.2} /> <span className="text-base font-semibold text-[var(--mm-soft)]">min</span>
             </div>
           </div>
+          {data.canSee && (
           <div className="text-right">
             <Label>{t.partner}</Label>
             <div className="mt-1 text-3xl font-extrabold" style={{ color: partnerColor[mode] }}>
               <CountUp to={data.partnerFocusToday} duration={1.2} /> <span className="text-base font-semibold text-[var(--mm-soft)]">min</span>
             </div>
           </div>
+          )}
         </div>
       </Card>
     </div>

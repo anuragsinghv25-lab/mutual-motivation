@@ -21,14 +21,25 @@ create table if not exists public.profiles (
   created_at   timestamptz not null default now()
 );
 
--- One row for the couple. Tracking is always both ways, so it lives here.
-create table if not exists public.couple_settings (
-  id         int primary key default 1 check (id = 1),
-  tracking   boolean not null default true,
-  updated_by uuid references public.profiles (id),
-  updated_at timestamptz not null default now()
+-- Access requests: nobody sees the other's progress by default.
+-- One asks → the other taps Allow → the asker can see everything for 24 hours.
+create table if not exists public.access_requests (
+  id         uuid primary key default gen_random_uuid(),
+  requester  uuid not null references public.profiles (id) on delete cascade,
+  owner      uuid not null references public.profiles (id) on delete cascade,
+  status     text not null default 'pending' check (status in ('pending', 'approved', 'declined', 'revoked', 'cancelled')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  expires_at timestamptz,
+  check (requester <> owner)
 );
-insert into public.couple_settings (id) values (1) on conflict do nothing;
+-- at most one open request in each direction
+create unique index if not exists one_pending_request
+  on public.access_requests (requester, owner) where status = 'pending';
+
+-- Older draft of this script used a couple-wide tracking switch; remove it if present.
+drop table if exists public.couple_settings cascade;
+drop function if exists public.tracking_on() cascade;
 
 create table if not exists public.tasks (
   id         uuid primary key default gen_random_uuid(),
@@ -88,10 +99,59 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles where id = auth.uid())
 $$;
 
-create or replace function public.tracking_on() returns boolean
+-- Can the signed-in user see this person's progress right now?
+create or replace function public.can_view(target uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select coalesce((select tracking from public.couple_settings where id = 1), false)
+  select exists (
+    select 1 from public.access_requests
+    where requester = auth.uid() and owner = target
+      and status = 'approved' and expires_at > now()
+  )
 $$;
+
+-- Ask the other person for access (re-asking while one is pending is a no-op).
+create or replace function public.request_access() returns uuid
+language plpgsql security definer set search_path = public as $$
+declare partner uuid; rid uuid;
+begin
+  select id into partner from public.profiles where id <> auth.uid() limit 1;
+  if partner is null or not public.is_member() then raise exception 'not allowed'; end if;
+  select id into rid from public.access_requests where requester = auth.uid() and owner = partner and status = 'pending';
+  if rid is null then
+    insert into public.access_requests (requester, owner) values (auth.uid(), partner) returning id into rid;
+  end if;
+  return rid;
+end $$;
+
+-- The owner answers. Allow always means exactly 24 hours, set by the server.
+create or replace function public.respond_access(request_id uuid, allow boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.access_requests
+     set status = case when allow then 'approved' else 'declined' end,
+         decided_at = now(),
+         expires_at = case when allow then now() + interval '24 hours' else null end
+   where id = request_id and owner = auth.uid() and status = 'pending';
+end $$;
+
+-- The owner can stop sharing early.
+create or replace function public.revoke_access() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.access_requests set status = 'revoked', expires_at = now()
+   where owner = auth.uid() and status = 'approved' and expires_at > now();
+end $$;
+
+-- The asker can take a pending request back.
+create or replace function public.cancel_request() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.access_requests set status = 'cancelled', decided_at = now()
+   where requester = auth.uid() and status = 'pending';
+end $$;
+
+grant execute on function public.request_access(), public.respond_access(uuid, boolean),
+  public.revoke_access(), public.cancel_request() to authenticated;
 
 -- New login → profile, based on the agreed emails.
 create or replace function public.handle_new_user() returns trigger
@@ -127,7 +187,7 @@ grant execute on function public.ping() to anon, authenticated;
 -- ───────────────────────── row level security ─────────────────────────
 
 alter table public.profiles        enable row level security;
-alter table public.couple_settings enable row level security;
+alter table public.access_requests enable row level security;
 alter table public.tasks           enable row level security;
 alter table public.checkins        enable row level security;
 alter table public.focus_sessions  enable row level security;
@@ -142,37 +202,37 @@ drop policy if exists "update own profile" on public.profiles;
 create policy "update own profile" on public.profiles
   for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 
--- couple settings
-drop policy if exists "members read settings" on public.couple_settings;
-create policy "members read settings" on public.couple_settings
-  for select to authenticated using (public.is_member());
-drop policy if exists "members change settings" on public.couple_settings;
-create policy "members change settings" on public.couple_settings
-  for update to authenticated using (public.is_member()) with check (public.is_member());
+-- access requests: both people can see requests that involve them; changes go through the functions above
+drop policy if exists "read own requests" on public.access_requests;
+create policy "read own requests" on public.access_requests
+  for select to authenticated using (requester = auth.uid() or owner = auth.uid());
 
--- tasks: yours fully; partner's readable while tracking is on
+-- tasks: yours fully; the other person's only during an approved 24h window
 drop policy if exists "own tasks" on public.tasks;
 create policy "own tasks" on public.tasks
   for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists "partner tasks when tracking" on public.tasks;
-create policy "partner tasks when tracking" on public.tasks
-  for select to authenticated using (public.is_member() and public.tracking_on());
+drop policy if exists "partner tasks with access" on public.tasks;
+create policy "partner tasks with access" on public.tasks
+  for select to authenticated using (public.can_view(user_id));
 
 -- check-ins: private ones never leave their owner
 drop policy if exists "own checkins" on public.checkins;
 create policy "own checkins" on public.checkins
   for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists "partner checkins when tracking" on public.checkins;
-create policy "partner checkins when tracking" on public.checkins
-  for select to authenticated using (public.is_member() and public.tracking_on() and not is_private);
+drop policy if exists "partner checkins with access" on public.checkins;
+create policy "partner checkins with access" on public.checkins
+  for select to authenticated using (public.can_view(user_id) and not is_private);
 
 -- focus sessions
 drop policy if exists "own focus" on public.focus_sessions;
 create policy "own focus" on public.focus_sessions
   for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists "partner focus when tracking" on public.focus_sessions;
-create policy "partner focus when tracking" on public.focus_sessions
-  for select to authenticated using (public.is_member() and public.tracking_on());
+drop policy if exists "partner focus with access" on public.focus_sessions;
+create policy "partner focus with access" on public.focus_sessions
+  for select to authenticated using (public.can_view(user_id));
 
 -- cheers
 drop policy if exists "send cheers" on public.cheers;
@@ -188,7 +248,7 @@ create policy "undo own cheers" on public.cheers
 -- seen receipts
 drop policy if exists "write own seen" on public.seen;
 create policy "write own seen" on public.seen
-  for all to authenticated using (viewer = auth.uid()) with check (viewer = auth.uid() and public.is_member());
+  for all to authenticated using (viewer = auth.uid()) with check (viewer = auth.uid() and public.can_view(owner));
 drop policy if exists "owner reads seen" on public.seen;
 create policy "owner reads seen" on public.seen
   for select to authenticated using (owner = auth.uid());
@@ -198,7 +258,7 @@ create policy "owner reads seen" on public.seen
 do $$
 declare t text;
 begin
-  foreach t in array array['tasks','checkins','focus_sessions','cheers','seen','couple_settings'] loop
+  foreach t in array array['tasks','checkins','focus_sessions','cheers','seen','access_requests'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when duplicate_object or undefined_object then null;

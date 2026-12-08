@@ -21,7 +21,7 @@ export const sampleTasks: Record<'her' | 'him', Task[]> = {
   ],
 };
 
-/** What each person sees about the *other* person (tracking on). */
+/** What each person sees about the *other* person (once they allow it). */
 export const partnerToday = {
   her: { tasksDone: 2, tasksTotal: 3, focusMin: 85, note: 'Finally cracked joins 🎉', energy: 4, studyingNow: true, studyingFor: 23 },
   him: { tasksDone: 1, tasksTotal: 3, focusMin: 50, note: 'Chapter 4 done, brain is tired', energy: 3, studyingNow: false, studyingFor: 0 },
@@ -99,5 +99,5 @@ export const journeySlides = [
   { icon: 'focus', title: 'Focus side by side', body: 'See when the other is studying. Tap to join in.' },
   { icon: 'restart', title: 'Missed a day? No drama', body: 'Never miss twice. Every Monday is a fresh start.' },
   { icon: 'heart', title: 'Momo gets you', body: 'It reads your rhythm and sends comfort when you need it.' },
-  { icon: 'grow', title: 'Grow together', body: 'Track each other, cheer each other, talk about it on calls.' },
+  { icon: 'grow', title: 'Your day, your call', body: 'Ask to see each other’s progress. They tap Allow — and it’s open for 24 hours.' },
 ];

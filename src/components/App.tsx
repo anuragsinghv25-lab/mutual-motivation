@@ -10,6 +10,7 @@ import Focus from './screens/Focus';
 import Together from './screens/Together';
 import Comfort from './screens/Comfort';
 import { CheckInSheet, FeedbackSheet } from './Sheets';
+import { AccessPrompt } from './Access';
 import { THEMES, type Mode } from '@/lib/theme';
 import type { Rhythm } from '@/lib/data';
 import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
@@ -174,6 +175,7 @@ export default function App() {
                   </motion.div>
                 </AnimatePresence>
 
+                <AccessPrompt mode={user} />
                 <BottomNav tab={tab} setTab={setTab} />
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
                 <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />
