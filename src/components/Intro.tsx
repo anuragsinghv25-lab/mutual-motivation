@@ -82,26 +82,29 @@ export function GreetScreen({ onPick }: { onPick: (m: Mode) => void }) {
         sparkRadius={70}
         sparkSize={14}
         shape="star"
-        className="flex flex-col items-center"
+        className="flex w-full flex-col items-center"
       >
-        {/* speech bubble */}
-        <motion.div
-          initial={{ opacity: 0, y: 10, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ delay: 0.5, type: 'spring' }}
-          className="mm-card relative mb-4 px-6 py-3 text-center"
-        >
-          <BlurText text="Hi! 👋" className="justify-center text-3xl font-extrabold" delay={120} trigger="load" />
-          <div className="absolute -bottom-2 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 bg-[var(--mm-card)]" />
-        </motion.div>
-
-        <button
+        {/* Momo & Mimi high-five */}
+        <motion.button
           onClick={() => pick('her')}
           aria-label="Tap to start as Neha"
-          className="relative cursor-pointer rounded-full outline-none"
+          initial={{ opacity: 0, y: 20, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 180, damping: 18 }}
+          whileTap={{ scale: 0.97 }}
+          className="relative w-full max-w-[380px] overflow-hidden rounded-[32px] shadow-[0_24px_60px_-20px_rgba(120,70,160,0.55)] outline-none"
+          style={{ animation: 'mm-float 4.2s ease-in-out infinite' }}
         >
-          <Mascot mode="neutral" mood="wave" size={225} />
-        </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/mascots/high-five.webp" alt="Momo the fox and Mimi the bunny high-fiving" width={1100} height={744} className="block h-auto w-full select-none" draggable={false} />
+        </motion.button>
+
+        <div className="mt-7 text-center">
+          <BlurText text="Better, together." className="justify-center text-[34px] font-extrabold tracking-tight" delay={110} trigger="load" />
+          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }} className="mt-1 text-sm font-semibold text-[var(--mm-soft)]">
+            Tiny steps. Two of you. Every day.
+          </motion.p>
+        </div>
       </ClickSpark>
 
       <motion.button

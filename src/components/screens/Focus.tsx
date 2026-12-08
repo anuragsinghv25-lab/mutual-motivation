@@ -57,8 +57,16 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
     data.actions.setStudying(true);
   };
 
+  const [customOpen, setCustomOpen] = useState(false);
+  const isCustom = !LENGTHS.includes(len) || customOpen;
   const pick = (m: number) => {
-    if (!running) setLen(m);
+    if (running) return;
+    setLen(m);
+    setCustomOpen(false);
+  };
+  const setCustom = (m: number) => {
+    if (running) return;
+    setLen(Math.min(180, Math.max(1, Math.round(m) || 1)));
   };
 
   const pct = 1 - left / (len * 60);
@@ -133,19 +141,61 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
           </div>
         </div>
 
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
           {LENGTHS.map((m) => (
             <button
               key={m}
               onClick={() => pick(m)}
               className={`rounded-full px-4 py-1.5 text-sm font-bold transition-colors ${
-                len === m ? 'bg-[var(--mm-ink)] text-[var(--mm-bg)]' : 'bg-[var(--mm-primary-soft)] text-[var(--mm-primary-ink)]'
+                len === m && !isCustom ? 'bg-[var(--mm-ink)] text-[var(--mm-bg)]' : 'bg-[var(--mm-primary-soft)] text-[var(--mm-primary-ink)]'
               }`}
             >
               {m}m
             </button>
           ))}
+          <button
+            onClick={() => !running && setCustomOpen((o) => !o || !LENGTHS.includes(len))}
+            className={`rounded-full px-4 py-1.5 text-sm font-bold transition-colors ${
+              isCustom ? 'bg-[var(--mm-ink)] text-[var(--mm-bg)]' : 'bg-[var(--mm-primary-soft)] text-[var(--mm-primary-ink)]'
+            }`}
+          >
+            {isCustom && !customOpen ? `${len}m` : 'Custom'}
+          </button>
         </div>
+
+        <AnimatePresence initial={false}>
+          {customOpen && !running && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="mt-3 flex items-center gap-3 overflow-hidden"
+            >
+              <button onClick={() => setCustom(len - 5)} aria-label="5 minutes less" className="grid h-11 w-11 place-items-center rounded-full bg-[var(--mm-primary-soft)] text-xl font-bold text-[var(--mm-primary-ink)]">
+                −
+              </button>
+              <label className="flex items-baseline gap-1">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={180}
+                  value={len}
+                  onChange={(e) => setCustom(Number(e.target.value))}
+                  aria-label="Minutes"
+                  className="w-16 rounded-xl bg-[var(--mm-primary-soft)] py-2 text-center text-2xl font-extrabold outline-none"
+                />
+                <span className="text-sm font-bold text-[var(--mm-soft)]">min</span>
+              </label>
+              <button onClick={() => setCustom(len + 5)} aria-label="5 minutes more" className="grid h-11 w-11 place-items-center rounded-full bg-[var(--mm-primary-soft)] text-xl font-bold text-[var(--mm-primary-ink)]">
+                +
+              </button>
+              <button onClick={() => setCustomOpen(false)} className="rounded-full bg-[var(--mm-primary)] px-4 py-2 text-sm font-bold text-white">
+                Set
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div className="mt-5">
           {running ? (
