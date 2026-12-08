@@ -19,6 +19,10 @@ export async function GET() {
   const codes = await sb.from('recovery_codes').select('side', { count: 'exact', head: true });
   out.recoveryTable = codes.error ? 'missing' : 'ok';
 
+  const goals = await sb.from('goals').select('id', { count: 'exact', head: true });
+  out.goalTables = goals.error ? 'missing — run 0002_release2_goals.sql' : 'ok';
+  out.geminiKey = Boolean(process.env.GEMINI_API_KEY);
+
   const users = await sb.auth.admin.listUsers({ page: 1, perPage: 10 });
   out.authAdmin = users.error ? `error (${users.error.status ?? ''} ${users.error.message})` : 'ok';
   out.logins = users.data?.users?.length ?? 0;
