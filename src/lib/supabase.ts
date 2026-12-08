@@ -1,7 +1,16 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+function cleanUrl(v?: string) {
+  if (!v) return undefined;
+  try {
+    return new URL(v.trim()).origin; // tolerate a pasted trailing slash or /rest/v1
+  } catch {
+    return undefined;
+  }
+}
+
+const url = cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
 /** null when the env vars aren't set → the app runs in demo mode on sample data. */
 export const supabase: SupabaseClient | null =

@@ -9,10 +9,20 @@ export const EMAIL: Record<Side, string> = {
   him: process.env.NEXT_PUBLIC_HIS_EMAIL || 'anurag@example.com',
 };
 
+/** Accepts a pasted URL with extra bits (trailing slash, /rest/v1, spaces) and keeps only the origin. */
+export function cleanUrl(v?: string) {
+  if (!v) return undefined;
+  try {
+    return new URL(v.trim()).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Service-role client: server only, never sent to the browser. */
 export function admin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }

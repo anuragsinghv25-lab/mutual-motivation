@@ -9,7 +9,8 @@ export async function GET(request: Request) {
     return Response.json({ ok: false }, { status: 401 });
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = raw ? new URL(raw.trim()).origin : undefined;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return Response.json({ ok: false, reason: 'supabase not configured' });
 

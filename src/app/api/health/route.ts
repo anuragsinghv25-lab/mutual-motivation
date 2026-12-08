@@ -1,5 +1,5 @@
 // Setup check: says which parts are wired up. Reveals no keys or personal data.
-import { admin } from '@/lib/server/admin';
+import { admin, cleanUrl } from '@/lib/server/admin';
 
 export async function GET() {
   const sb = admin();
@@ -7,6 +7,8 @@ export async function GET() {
     supabaseUrl: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
     publicKey: Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
     serverKey: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+    urlWasClean: process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() === cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
+    serverKeyType: process.env.SUPABASE_SERVICE_ROLE_KEY?.trim().startsWith('sb_secret_') ? 'secret' : process.env.SUPABASE_SERVICE_ROLE_KEY?.trim().startsWith('eyJ') ? 'legacy-jwt' : 'unknown',
   };
   if (!sb) return Response.json(out);
 
