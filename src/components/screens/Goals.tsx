@@ -173,6 +173,7 @@ function Thinking({ mode, text }: { mode: Side; text: string }) {
       <motion.div animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1.6 }} className="mt-4 text-lg font-extrabold">
         {text}
       </motion.div>
+      <div className="mt-2 text-xs text-[var(--mm-soft)]">Big plans can take up to a minute. Keep the app open.</div>
     </div>
   );
 }
