@@ -20,6 +20,7 @@ import { useRhythm } from '@/lib/companion';
 import { NudgeBanner } from './Companion';
 import { NotifyPrompt } from './Notifications';
 import Progress from './screens/Progress';
+import GamesScreen from './screens/Games';
 import { usePush } from '@/lib/push';
 import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
 import { CoupleProvider, type Side } from '@/lib/store';
@@ -70,7 +71,7 @@ export default function App() {
 
   // Notification taps open a specific tab (?tab=together), also when the app is already open.
   useEffect(() => {
-    const TABS: Tab[] = ['today', 'goals', 'focus', 'together', 'momo', 'progress'];
+    const TABS: Tab[] = ['today', 'goals', 'focus', 'together', 'momo', 'progress', 'games'];
     const go = (url: string) => {
       const t = new URL(url, location.origin).searchParams.get('tab') as Tab | null;
       if (t && TABS.includes(t)) setTab(t);
@@ -289,9 +290,10 @@ export default function App() {
                         <NotifyPrompt mode={user} push={push} />
                       </div>
                     )}
-                    {tab === 'today' && <Today mode={user} rhythm={shownRhythm} userId={userId} onCheckIn={() => setCheckIn(true)} onOpenProgress={() => setTab('progress')} />}
+                    {tab === 'today' && <Today mode={user} rhythm={shownRhythm} userId={userId} onCheckIn={() => setCheckIn(true)} onOpenProgress={() => setTab('progress')} onOpenGames={() => setTab('games')} />}
                     {tab === 'goals' && <Goals mode={user} />}
                     {tab === 'focus' && <Focus mode={user} />}
+                    {tab === 'games' && <GamesScreen mode={user} userId={userId} onBack={() => setTab('today')} />}
                     {tab === 'progress' && <Progress mode={user} userId={userId} onBack={() => setTab('today')} />}
                     {tab === 'together' && <Together mode={user} userId={userId} />}
                     {tab === 'momo' && <Comfort mode={user} rhythm={shownRhythm} setRhythm={setRhythm} userId={userId} reason={liveRhythm?.reason} />}

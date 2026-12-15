@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const { data: partner } = await sb.from('profiles').select('id, display_name').neq('id', user.id).maybeSingle();
   if (!partner) return json({ sent: 0, skipped: 'no partner yet' });
   const me = user.display_name;
-  const send = (k: string, ref: string, setting: 'nudges' | 'sharing' | 'questions' | 'letters', title: string, text: string, url = '/') =>
+  const send = (k: string, ref: string, setting: 'nudges' | 'sharing' | 'questions' | 'letters' | 'games', title: string, text: string, url = '/') =>
     notify(sb, { from: user.id, to: partner.id, kind: k, ref, setting, message: { title, body: text, url } });
 
   switch (kind) {
@@ -66,6 +66,19 @@ export async function POST(request: Request) {
           ? await send('answer_both', id, 'questions', `💬 ${me} answered too`, 'Open Together to see both answers', '/?tab=together')
           : await send('answer_first', id, 'questions', `💬 ${me} answered the question`, 'Your turn — answers unlock when you both reply', '/?tab=together'),
       );
+    }
+    case 'game': {
+      if (!id) return fail('Missing id');
+      const { data: g } = await sb.from('game_scores').select('id, game, score, ms, solved').eq('id', id).eq('user_id', user.id).eq('daily', true).gte('created_at', RECENT()).maybeSingle();
+      if (!g) return json({ sent: 0, skipped: 'not found' });
+      const { count } = await sb.from('game_scores').select('id', { count: 'exact', head: true }).eq('user_id', partner.id).eq('game', g.game).eq('daily', true).eq('day', new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+      const theyPlayed = (count ?? 0) > 0;
+      if (g.game === 'puzzle') {
+        return json(
+          await send('game', g.id, 'games', g.solved ? `🧩 ${me} solved today’s puzzle` : `🧩 ${me} tried today’s puzzle`, theyPlayed ? 'Open Brain games to compare' : 'Your turn — can you beat the time?', '/?tab=games'),
+        );
+      }
+      return json(await send('game', g.id, 'games', `⚡ ${me} played today’s sprint`, theyPlayed ? 'Open Brain games to compare scores' : 'Same questions for you — beat the score?', '/?tab=games'));
     }
     default:
       return fail('Unknown event');

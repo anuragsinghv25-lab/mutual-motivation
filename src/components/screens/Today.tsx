@@ -12,6 +12,8 @@ import { Card, Label, Avatar, World } from '../ui';
 import { rhythms, type Rhythm } from '@/lib/data';
 import { useCouple } from '@/lib/store';
 import { useProgress, fmtMin } from '@/lib/progress';
+import { PUZZLE_INFO, puzzleKindFor } from '@/lib/games';
+import { istDay } from '@/lib/supabase';
 import { useGoals } from '@/lib/goals';
 import { SharingStatus, LockedPartner, ViewingUntil } from '../Access';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
@@ -36,12 +38,14 @@ export default function Today({
   rhythm,
   onCheckIn,
   onOpenProgress,
+  onOpenGames,
   userId,
 }: {
   mode: Exclude<Mode, 'neutral'>;
   rhythm: Rhythm;
   onCheckIn: () => void;
   onOpenProgress: () => void;
+  onOpenGames: () => void;
   userId: string | null;
 }) {
   const progress = useProgress(userId, mode);
@@ -119,6 +123,16 @@ export default function Today({
             <span>→</span>
           </div>
         </Card>
+      </motion.button>
+
+      {/* Brain break */}
+      <motion.button whileTap={{ scale: 0.98 }} onClick={onOpenGames} className="mm-card flex w-full items-center gap-3 p-4 text-left">
+        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[var(--mm-primary-soft)] text-2xl">{PUZZLE_INFO[puzzleKindFor(istDay())].emoji}</div>
+        <div className="flex-1">
+          <div className="font-extrabold">Brain break</div>
+          <div className="text-xs font-semibold text-[var(--mm-soft)]">Today: {PUZZLE_INFO[puzzleKindFor(istDay())].name.toLowerCase()} + a 60 s sprint</div>
+        </div>
+        <span className="text-sm font-bold text-[var(--mm-primary-ink)]">Play →</span>
       </motion.button>
 
       {/* Tasks */}

@@ -154,3 +154,15 @@ Run `supabase/migrations/0006_release6_motivation.sql` in the SQL Editor (safe t
 
 - **Progress:** tap the journey card on Today.
 - **Nudges (only if nothing counts yet today):** ~8 pm a message picked for how your week is going (missed yesterday → "never miss twice", slower week → "steady the rhythm", otherwise "time for a little focus"); ~10 pm a last "2-minute day" call. Sunday ~8 pm: a weekly recap for everyone. Vercel's free cron runs within the hour, so times can drift by up to ~30 min. Quiet hours (11 pm–7 am) still apply.
+
+---
+
+# Release 7: brain games
+
+Run `supabase/migrations/0007_release7_games.sql` in the SQL Editor (safe to run twice).
+
+- **Brain break** card on Today → Brain games.
+- **Today's puzzle** (same for both, new daily, rotating): mini sudoku 6×6, code breaker, make the number, what comes next. Generated from the date and built from a known answer, so it is always solvable. Your clock keeps running if you close it. One try counts.
+- **Today's sprint:** 60 s of + − × ÷, the same questions for both of you. One try counts.
+- **Practice sprint:** pick operations, digits (1–4) and mode (60 s blitz / 20 questions). Personal bests per setup.
+- You only see the other person's time/score **after you've played** (before that: "🔒 played"). A notification tells the other person when you've played (switch: Notifications → Brain games).

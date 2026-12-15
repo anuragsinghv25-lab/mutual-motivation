@@ -9,7 +9,7 @@
 | **R4 · Momo's corner** ✅ | Private feelings check-in with a matching tool (breathing, grounding, brain-dump, rest, nudge), "Open when" letters (text), a question every 2–3 days | new tables | questions, pep talks |
 | **R5 · Notifications** ✅ | Real phone notifications (iPhone: Add to Home Screen, then allow): thinking-of-you, share offers, new question / answered, letters, optional 8 pm reminder, quiet hours, per-type switches. Lock screen never shows private text. WhatsApp shortcut for "thinking of you" | new tables | – |
 | **R6 · Progress + motivation** ✅ | Progress tab from the journey card: this week vs last (focus sessions, minutes, days showed up), focus chart + 8-week trend, finished vs stopped early, best time of day, habit-strength curve with "What's the 66 days?" explainer, 12-week consistency calendar, comebacks, goal progress, "both of us" while sharing. Motivation notifications: ~8 pm if today is empty (never-miss-twice / slower-week / start-focusing messages), ~10 pm last call, Sunday weekly recap | small SQL | – |
-| **R7 · Brain games** | Math sprint (pick operations, digits, mode; personal bests; race each other) and a daily reasoning puzzle (same for both, generated and checked by code) | new tables | – |
+| **R7 · Brain games** ✅ | Math sprint (pick operations, digits, mode; personal bests; race each other) and a daily reasoning puzzle (same for both, generated and checked by code) | new tables | – |
 | **Later** | Offline support, final UI pass | – | – |
 
 ## Gemini setup (at R2)

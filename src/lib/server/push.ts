@@ -2,7 +2,7 @@ import 'server-only';
 import webpush from 'web-push';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type Setting = 'nudges' | 'sharing' | 'questions' | 'letters' | 'daily';
+export type Setting = 'nudges' | 'sharing' | 'questions' | 'letters' | 'daily' | 'games';
 
 export interface PushMessage {
   title: string;
@@ -44,7 +44,7 @@ export async function notify(
   if (!pushReady()) return { sent: 0, skipped: 'not configured' };
 
   const { data: s } = await sb.from('notify_settings').select('*').eq('user_id', opts.to).maybeSingle();
-  const settings = { nudges: true, sharing: true, questions: true, letters: true, daily: true, quiet: true, ...(s ?? {}) };
+  const settings = { nudges: true, sharing: true, questions: true, letters: true, daily: true, games: true, quiet: true, ...(s ?? {}) };
   if (!opts.force) {
     if (!settings[opts.setting]) return { sent: 0, skipped: 'turned off' };
     const h = istHour();

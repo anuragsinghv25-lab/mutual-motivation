@@ -30,7 +30,7 @@ async function post(path: string, body: object) {
 }
 
 /** Tell the server something happened, so it can notify the other person. Fire and forget. */
-export function pushEvent(kind: 'nudge' | 'letter_new' | 'letter_opened' | 'share' | 'answer', id?: string) {
+export function pushEvent(kind: 'nudge' | 'letter_new' | 'letter_opened' | 'share' | 'answer' | 'game', id?: string) {
   if (!supabase) return;
   void post('/api/push/event', { kind, id });
 }
@@ -144,9 +144,10 @@ export interface NotifySettings {
   questions: boolean;
   letters: boolean;
   daily: boolean;
+  games: boolean;
   quiet: boolean;
 }
-const DEFAULTS: NotifySettings = { nudges: true, sharing: true, questions: true, letters: true, daily: true, quiet: true };
+const DEFAULTS: NotifySettings = { nudges: true, sharing: true, questions: true, letters: true, daily: true, games: true, quiet: true };
 
 export function useNotifySettings(userId: string | null) {
   const [settings, setSettings] = useState<NotifySettings>(DEFAULTS);
@@ -155,7 +156,7 @@ export function useNotifySettings(userId: string | null) {
     let alive = true;
     void supabase
       .from('notify_settings')
-      .select('nudges, sharing, questions, letters, daily, quiet')
+      .select('*')
       .eq('user_id', userId)
       .maybeSingle()
       .then(({ data }) => {

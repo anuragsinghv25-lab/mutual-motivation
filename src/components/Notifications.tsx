@@ -97,6 +97,7 @@ const ROWS: { key: keyof NotifySettings; label: string; hint: (p: string) => str
   { key: 'sharing', label: '🤝 Share progress', hint: (p) => `When ${p} offers, or sharing starts` },
   { key: 'questions', label: '💬 Questions', hint: (p) => `New question, or ${p} answered` },
   { key: 'letters', label: '💌 Letters', hint: () => 'New letter, or yours was opened' },
+  { key: 'games', label: '🧩 Brain games', hint: (p) => `When ${p} plays today’s puzzle or sprint` },
   { key: 'daily', label: '🌱 Motivation nudges', hint: () => '~8 pm & 10 pm only if today is empty, plus a Sunday recap' },
   { key: 'quiet', label: '🌙 Quiet at night', hint: () => 'Nothing from 11 pm to 7 am' },
 ];
