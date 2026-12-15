@@ -29,6 +29,10 @@ export async function GET(request: Request) {
   out.playbookColumns = playbook.error ? 'missing — run 0003_goal_playbooks.sql' : 'ok';
   const r4 = await sb.from('letters').select('id', { count: 'exact', head: true });
   out.companionTables = r4.error ? 'missing — run 0004_release4_companion.sql' : 'ok';
+  const push = await sb.from('push_subscriptions').select('id', { count: 'exact', head: true });
+  out.pushTables = push.error ? 'missing — run 0005_release5_notifications.sql' : 'ok';
+  out.pushDevices = push.count ?? 0;
+  out.pushKeys = Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
   out.geminiKey = Boolean(process.env.GEMINI_API_KEY);
 
   const users = await sb.auth.admin.listUsers({ page: 1, perPage: 10 });

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, istDay } from './supabase';
 import type { Rhythm } from './data';
+import { pushEvent } from './push';
 
 async function authed<T>(path: string, body: object = {}): Promise<T & { error?: string }> {
   const token = (await supabase?.auth.getSession())?.data.session?.access_token;
@@ -127,7 +128,8 @@ export function useQuestion(userId: string | null) {
   const answer = async (text: string) => {
     setMine(text);
     if (supabase && question && live) {
-      await supabase.from('question_answers').insert({ question_id: question.id, answer: text });
+      const { error } = await supabase.from('question_answers').insert({ question_id: question.id, answer: text });
+      if (!error) pushEvent('answer', question.id);
       await load();
     }
   };
@@ -204,7 +206,9 @@ export async function sendThinkingOfYou(userId: string | null) {
   } catch {}
   if (!supabase || !userId) return;
   const { data: partner } = await supabase.from('profiles').select('id').neq('id', userId).maybeSingle();
-  if (partner) await supabase.from('nudges').insert({ to_user: partner.id, kind: 'thinking_of_you' });
+  if (!partner) return;
+  const { data } = await supabase.from('nudges').insert({ to_user: partner.id, kind: 'thinking_of_you' }).select('id').single();
+  if (data) pushEvent('nudge', data.id);
 }
 
 /* ───────────────────────── "Open when" letters ───────────────────────── */
@@ -266,12 +270,14 @@ export function useLetters(userId: string | null) {
       return 'This is a sample letter. In the real app, it’s whatever the other person wrote for exactly this moment. 💛';
     }
     const { data, error } = await supabase.rpc('open_letter', { lid: id });
+    if (!error) pushEvent('letter_opened');
     await load();
     return error ? 'Couldn’t open this letter right now.' : (data as string);
   };
   const write = async (occasion: string, body: string) => {
     if (!supabase || !live || !partnerId) return 'Letters work once you’re both logged in.';
-    const { error } = await supabase.from('letters').insert({ to_user: partnerId, occasion, body });
+    const { data, error } = await supabase.from('letters').insert({ to_user: partnerId, occasion, body }).select('id').single();
+    if (data) pushEvent('letter_new', data.id);
     await load();
     return error ? 'Couldn’t save the letter. Try again?' : null;
   };

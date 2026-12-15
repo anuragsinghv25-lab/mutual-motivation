@@ -3,6 +3,7 @@
 import { caller, fail, json, istToday } from '@/lib/server/coach';
 import { askJson, hasGemini } from '@/lib/server/gemini';
 import { FALLBACK, questionPrompt, questionSchema } from '@/lib/server/questions';
+import { notify } from '@/lib/server/push';
 
 export const maxDuration = 60;
 
@@ -45,6 +46,17 @@ export async function POST(request: Request) {
     // the other phone created today's question at the same moment → use that one
     const { data: again } = await sb.from('couple_questions').select('id, level, text, asked_on').eq('asked_on', today).maybeSingle();
     return json({ question: again ?? latest });
+  }
+  const { data: partner } = await sb.from('profiles').select('id').neq('id', who.user.id).maybeSingle();
+  if (partner) {
+    await notify(sb, {
+      from: null,
+      to: partner.id,
+      kind: 'question_new',
+      ref: created.id,
+      setting: 'questions',
+      message: { title: '💬 A new question for you two', body: 'Answer it — you’ll see each other’s replies after', url: '/?tab=together' },
+    }).catch(() => null);
   }
   return json({ question: created });
 }

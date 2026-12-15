@@ -123,3 +123,25 @@ Check: `/api/health` should show `companionTables: "ok"` and `playbookColumns: "
 - **Nudges** appear as a banner in the app (phone push comes in R5). Max one per 10 minutes.
 - **Open when… letters.** Write one for a moment ("when you doubt yourself"). The other person sees only the line until they open it; the writer gets a "letter opened" banner.
 - **Real "how you seem lately"** from the last 3 weeks of tasks, goal steps, focus and check-ins, with a short daily note from Momo/Mimi (one Gemini call a day; only uses the state, your goal and step count).
+
+---
+
+# Release 5: notifications
+
+## 1. Run the SQL
+Supabase → SQL Editor → paste and run `supabase/migrations/0005_release5_notifications.sql` (safe to run twice).
+
+## 2. Server keys (Vercel → Settings → Environment Variables)
+`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (a free key pair for web push; the private one stays server-only, never `NEXT_PUBLIC_`). Redeploy after adding.
+Check `/api/health`: `pushTables: "ok"`, `pushKeys: true`.
+
+## 3. On each iPhone (once)
+1. Open the app in Safari → Share → **Add to Home Screen**.
+2. Open **tiny steps** from the Home Screen icon and log in with your PIN (the icon app has its own login).
+3. Tap **Turn on notifications** → Allow. A test notification arrives.
+Settings live under your name (top-left) → Notifications. If you tapped "Don't Allow": iPhone Settings → Notifications → tiny steps.
+
+## What notifies
+- Thinking of you · share-progress offer / sharing started · new question / partner answered · new letter / your letter opened
+- Optional evening reminder (~8 pm, only if you haven't done anything today)
+- Quiet at night (11 pm–7 am) on by default. The lock screen never shows answers, letters or feelings.

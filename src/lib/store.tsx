@@ -1,5 +1,7 @@
 'use client';
 
+import { pushEvent } from './push';
+
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, istDay, timeAgo } from './supabase';
@@ -304,6 +306,7 @@ function useLive(side: Side, userId: string): CoupleData {
       },
       requestAccess: async () => {
         await sb.rpc('request_access');
+        pushEvent('share');
         await load();
       },
       cancelRequest: async () => {
@@ -312,6 +315,7 @@ function useLive(side: Side, userId: string): CoupleData {
       },
       respondAccess: async (id, allow) => {
         await sb.rpc('respond_access', { request_id: id, allow });
+        if (allow) pushEvent('share');
         await load();
       },
       revokeAccess: async () => {

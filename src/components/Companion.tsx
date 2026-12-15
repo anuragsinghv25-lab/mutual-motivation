@@ -467,6 +467,14 @@ function FeelingTool({ mode, userId, feeling, onClose, onHug }: { mode: Side; us
         >
           {sent ? `Sent 💭 ${t.partner} will see it` : `💭 Thinking of you, ${t.partner}`}
         </button>
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent('Thinking of you 💭')}`}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-2 block w-full rounded-full bg-[#25D366] py-3 text-center text-sm font-bold text-white"
+        >
+          Say it on WhatsApp
+        </a>
         <button onClick={onHug} className="mt-2 w-full rounded-full py-2 text-sm font-bold text-[var(--mm-primary-ink)]">Or a hug from {t.companion}</button>
       </>
     );

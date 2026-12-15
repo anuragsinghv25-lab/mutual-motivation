@@ -1,5 +1,8 @@
 'use client';
 
+import { NotifySettingsPanel } from './Notifications';
+import type { usePush } from '@/lib/push';
+
 import { useState } from 'react';
 import { BottomSheet } from '@astryxdesign/core/BottomSheet';
 import { motion } from 'motion/react';
@@ -149,6 +152,8 @@ export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode
 /** You: change PIN, sign out. */
 export function AccountSheet({
   mode,
+  userId,
+  push,
   events,
   open,
   onOpenChange,
@@ -156,6 +161,8 @@ export function AccountSheet({
   onSignOut,
 }: {
   mode: Exclude<Mode, 'neutral'>;
+  userId: string | null;
+  push: ReturnType<typeof usePush>;
   events: SecurityEvent[];
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -170,7 +177,7 @@ export function AccountSheet({
 
   return (
     <BottomSheet isOpen={open} onOpenChange={close} label="You" height="hug">
-      <div className="mm-root flex flex-col gap-3 px-1 pb-4" style={{ background: 'transparent' }}>
+      <div className="mm-root flex max-h-[78vh] flex-col gap-3 overflow-y-auto px-1 pb-4" style={{ background: 'transparent' }}>
         {view === 'menu' && (
           <>
             <div className="text-xl font-extrabold">{THEMES[mode].user}</div>
@@ -180,6 +187,11 @@ export function AccountSheet({
             <button onClick={onSignOut} className="h-14 rounded-2xl bg-[var(--mm-primary-soft)] text-left px-4 font-bold text-[var(--mm-primary-ink)]">
               👋 Sign out
             </button>
+            {userId && (
+              <div className="mt-2">
+                <NotifySettingsPanel mode={mode} userId={userId} push={push} />
+              </div>
+            )}
             {events.length > 0 && (
               <div className="mt-2">
                 <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--mm-soft)]">PIN activity · only you see this</div>

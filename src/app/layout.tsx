@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description: 'Discipline and motivation, together.',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'tiny steps', statusBarStyle: 'default' },
-  icons: { icon: '/icon.svg', apple: '/icon.svg' },
+  icons: { icon: '/icon.svg', apple: '/icons/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {

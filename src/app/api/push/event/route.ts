@@ -1,0 +1,73 @@
+// The app calls this right after something happens. The server checks it really
+// happened (in the database, by this person) before notifying the other person,
+// so nobody can send made-up notifications. Never includes private text.
+import { caller, fail, json } from '@/lib/server/coach';
+import { notify, underDailyLimit } from '@/lib/server/push';
+
+const RECENT = () => new Date(Date.now() - 10 * 60_000).toISOString();
+
+export async function POST(request: Request) {
+  const who = await caller(request);
+  if ('error' in who) return fail(who.error!, 401);
+  const { sb, user } = who;
+  const body = await request.json().catch(() => ({}));
+  const kind = String(body.kind ?? '');
+  const id = typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id) ? body.id : null;
+  if (!(await underDailyLimit(sb, user.id))) return json({ sent: 0, skipped: 'daily limit' });
+
+  const { data: partner } = await sb.from('profiles').select('id, display_name').neq('id', user.id).maybeSingle();
+  if (!partner) return json({ sent: 0, skipped: 'no partner yet' });
+  const me = user.display_name;
+  const send = (k: string, ref: string, setting: 'nudges' | 'sharing' | 'questions' | 'letters', title: string, text: string, url = '/') =>
+    notify(sb, { from: user.id, to: partner.id, kind: k, ref, setting, message: { title, body: text, url } });
+
+  switch (kind) {
+    case 'nudge': {
+      if (!id) return fail('Missing id');
+      const { data: n } = await sb.from('nudges').select('id').eq('id', id).eq('from_user', user.id).eq('to_user', partner.id).eq('kind', 'thinking_of_you').gte('created_at', RECENT()).maybeSingle();
+      if (!n) return json({ sent: 0, skipped: 'not found' });
+      return json(await send('nudge', n.id, 'nudges', `💭 ${me}`, 'is thinking of you'));
+    }
+    case 'letter_new': {
+      if (!id) return fail('Missing id');
+      const { data: l } = await sb.from('letters').select('id, occasion').eq('id', id).eq('from_user', user.id).gte('created_at', RECENT()).maybeSingle();
+      if (!l) return json({ sent: 0, skipped: 'not found' });
+      return json(await send('letter_new', l.id, 'letters', `💌 A letter from ${me}`, `Open ${l.occasion}`, '/?tab=together'));
+    }
+    case 'letter_opened': {
+      const { data: n } = await sb.from('nudges').select('id, ref').eq('from_user', user.id).eq('to_user', partner.id).eq('kind', 'letter_opened').gte('created_at', RECENT()).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (!n) return json({ sent: 0, skipped: 'not found' });
+      return json(await send('letter_opened', n.id, 'letters', `💌 ${me} opened your letter`, n.ref ? `“Open ${n.ref}”` : 'Just now'));
+    }
+    case 'share': {
+      const { data: r } = await sb
+        .from('access_requests')
+        .select('id, requester, owner, status, created_at, decided_at')
+        .or(`requester.eq.${user.id},owner.eq.${user.id}`)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!r) return json({ sent: 0, skipped: 'not found' });
+      if (r.status === 'pending' && r.requester === user.id && r.created_at >= RECENT()) {
+        return json(await send('share_request', r.id, 'sharing', `🤝 ${me} wants to share progress`, 'You’d both see each other’s day for 24 hours', '/?tab=together'));
+      }
+      if (r.status === 'approved' && r.decided_at && r.decided_at >= RECENT()) {
+        return json(await send('share_on', r.id, 'sharing', '🤝 Sharing is on', `You and ${me} can see each other’s progress for 24 hours`, '/?tab=together'));
+      }
+      return json({ sent: 0, skipped: 'nothing new' });
+    }
+    case 'answer': {
+      if (!id) return fail('Missing id');
+      const { data: answers } = await sb.from('question_answers').select('user_id').eq('question_id', id);
+      if (!answers?.some((a) => a.user_id === user.id)) return json({ sent: 0, skipped: 'not found' });
+      const partnerDone = answers.some((a) => a.user_id === partner.id);
+      return json(
+        partnerDone
+          ? await send('answer_both', id, 'questions', `💬 ${me} answered too`, 'Open Together to see both answers', '/?tab=together')
+          : await send('answer_first', id, 'questions', `💬 ${me} answered the question`, 'Your turn — answers unlock when you both reply', '/?tab=together'),
+      );
+    }
+    default:
+      return fail('Unknown event');
+  }
+}

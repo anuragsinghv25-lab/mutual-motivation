@@ -18,6 +18,8 @@ import { THEMES, type Mode } from '@/lib/theme';
 import type { Rhythm } from '@/lib/data';
 import { useRhythm } from '@/lib/companion';
 import { NudgeBanner } from './Companion';
+import { NotifyPrompt } from './Notifications';
+import { usePush } from '@/lib/push';
 import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
 import { CoupleProvider, type Side } from '@/lib/store';
 
@@ -63,6 +65,28 @@ export default function App() {
   const securityEvents = useSecurityEvents(phase === 'app' ? userId : null);
   const liveRhythm = useRhythm(phase === 'app' ? userId : null);
   const shownRhythm: Rhythm = liveRhythm?.state ?? rhythm;
+  const push = usePush(isLive && phase === 'app' && Boolean(userId));
+
+  // Notification taps open a specific tab (?tab=together), also when the app is already open.
+  useEffect(() => {
+    const TABS: Tab[] = ['today', 'goals', 'focus', 'together', 'momo'];
+    const go = (url: string) => {
+      const t = new URL(url, location.origin).searchParams.get('tab') as Tab | null;
+      if (t && TABS.includes(t)) setTab(t);
+    };
+    const first = setTimeout(() => {
+      go(location.href);
+      if (location.search) history.replaceState(null, '', location.pathname);
+    }, 0);
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'open' && typeof e.data.url === 'string') go(e.data.url);
+    };
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => {
+      clearTimeout(first);
+      navigator.serviceWorker?.removeEventListener('message', onMsg);
+    };
+  }, []);
 
   // Mode tokens live on <html> so portalled sheets pick them up too.
   useEffect(() => {
@@ -259,6 +283,11 @@ export default function App() {
                     transition={{ duration: 0.25 }}
                     className="flex-1 px-5 pb-32 pt-3"
                   >
+                    {tab === 'today' && isLive && (
+                      <div className="mb-4">
+                        <NotifyPrompt mode={user} push={push} />
+                      </div>
+                    )}
                     {tab === 'today' && <Today mode={user} rhythm={shownRhythm} onCheckIn={() => setCheckIn(true)} />}
                     {tab === 'goals' && <Goals mode={user} />}
                     {tab === 'focus' && <Focus mode={user} />}
@@ -273,7 +302,7 @@ export default function App() {
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
                 <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />
                 {isLive && (
-                  <AccountSheet mode={user} events={securityEvents} open={account} onOpenChange={setAccount} onChangePin={savePin} onSignOut={() => void signOut()} />
+                  <AccountSheet mode={user} userId={userId} push={push} events={securityEvents} open={account} onOpenChange={setAccount} onChangePin={savePin} onSignOut={() => void signOut()} />
                 )}
               </motion.div>
               </GoalsProvider>
