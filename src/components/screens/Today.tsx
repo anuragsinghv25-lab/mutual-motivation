@@ -11,6 +11,7 @@ import ClickSpark, { type ClickSparkHandle } from '../bits/ClickSpark';
 import { Card, Label, Avatar, World } from '../ui';
 import { rhythms, type Rhythm } from '@/lib/data';
 import { useCouple } from '@/lib/store';
+import { useProgress, fmtMin } from '@/lib/progress';
 import { useGoals } from '@/lib/goals';
 import { SharingStatus, LockedPartner, ViewingUntil } from '../Access';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
@@ -34,11 +35,16 @@ export default function Today({
   mode,
   rhythm,
   onCheckIn,
+  onOpenProgress,
+  userId,
 }: {
   mode: Exclude<Mode, 'neutral'>;
   rhythm: Rhythm;
   onCheckIn: () => void;
+  onOpenProgress: () => void;
+  userId: string | null;
 }) {
+  const progress = useProgress(userId, mode);
   const t = THEMES[mode];
   const data = useCouple();
   const goals = useGoals();
@@ -87,22 +93,33 @@ export default function Today({
         <Mascot mode={mode} mood={celebrate ? 'cheer' : moodFor[rhythm]} size={104} />
       </div>
 
-      {/* Journey */}
-      <Card delay={0.05}>
-        <div className="flex items-end justify-between">
-          <div>
-            <Label>Your journey</Label>
-            <div className="mt-1 text-2xl font-extrabold">
-              Day {data.journeyDay} <span className="text-base font-semibold text-[var(--mm-soft)]">/ {data.journeyTotal}</span>
+      {/* Journey → Progress */}
+      <motion.button whileTap={{ scale: 0.98 }} onClick={onOpenProgress} className="block w-full text-left">
+        <Card delay={0.05}>
+          <div className="flex items-end justify-between">
+            <div>
+              <Label>Your journey</Label>
+              <div className="mt-1 text-2xl font-extrabold">
+                {progress ? progress.showedUp : '–'} <span className="text-base font-semibold text-[var(--mm-soft)]">days showed up</span>
+              </div>
+              {progress && (
+                <div className="mt-0.5 text-xs font-semibold text-[var(--mm-soft)]">
+                  {progress.week.sessions} focus {progress.week.sessions === 1 ? 'session' : 'sessions'} · {fmtMin(progress.week.minutes)} this week
+                </div>
+              )}
+            </div>
+            <div className="text-right text-xs font-semibold text-[var(--mm-soft)]">
+              your {t.world}
+              <br />is growing
             </div>
           </div>
-          <div className="text-right text-xs font-semibold text-[var(--mm-soft)]">
-            your {t.world}
-            <br />is growing
+          <World mode={mode} day={Math.max(1, progress?.showedUp ?? 1)} total={66} />
+          <div className="mt-2 flex items-center justify-between text-sm font-bold text-[var(--mm-primary-ink)]">
+            <span>See your progress</span>
+            <span>→</span>
           </div>
-        </div>
-        <World mode={mode} day={data.journeyDay} total={data.journeyTotal} />
-      </Card>
+        </Card>
+      </motion.button>
 
       {/* Tasks */}
       <Card delay={0.1}>

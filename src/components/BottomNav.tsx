@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Home01Icon, Timer02Icon, UserLove01Icon, SparklesIcon, Target02Icon } from '@hugeicons/core-free-icons';
 
-export type Tab = 'today' | 'goals' | 'focus' | 'together' | 'momo';
+export type Tab = 'today' | 'goals' | 'focus' | 'together' | 'momo' | 'progress';
 
 const TABS: { key: Tab; icon: typeof Home01Icon; label: string }[] = [
   { key: 'today', icon: Home01Icon, label: 'Today' },

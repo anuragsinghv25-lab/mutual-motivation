@@ -145,3 +145,12 @@ Settings live under your name (top-left) → Notifications. If you tapped "Don't
 - Thinking of you · share-progress offer / sharing started · new question / partner answered · new letter / your letter opened
 - Optional evening reminder (~8 pm, only if you haven't done anything today)
 - Quiet at night (11 pm–7 am) on by default. The lock screen never shows answers, letters or feelings.
+
+---
+
+# Release 6: progress + motivation nudges
+
+Run `supabase/migrations/0006_release6_motivation.sql` in the SQL Editor (safe to run twice). It turns **Motivation nudges** on by default; each person can switch it off under their name → Notifications.
+
+- **Progress:** tap the journey card on Today.
+- **Nudges (only if nothing counts yet today):** ~8 pm a message picked for how your week is going (missed yesterday → "never miss twice", slower week → "steady the rhythm", otherwise "time for a little focus"); ~10 pm a last "2-minute day" call. Sunday ~8 pm: a weekly recap for everyone. Vercel's free cron runs within the hour, so times can drift by up to ~30 min. Quiet hours (11 pm–7 am) still apply.

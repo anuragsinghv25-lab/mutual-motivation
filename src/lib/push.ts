@@ -146,7 +146,7 @@ export interface NotifySettings {
   daily: boolean;
   quiet: boolean;
 }
-const DEFAULTS: NotifySettings = { nudges: true, sharing: true, questions: true, letters: true, daily: false, quiet: true };
+const DEFAULTS: NotifySettings = { nudges: true, sharing: true, questions: true, letters: true, daily: true, quiet: true };
 
 export function useNotifySettings(userId: string | null) {
   const [settings, setSettings] = useState<NotifySettings>(DEFAULTS);
