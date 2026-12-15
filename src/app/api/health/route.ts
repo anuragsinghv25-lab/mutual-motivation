@@ -25,6 +25,10 @@ export async function GET(request: Request) {
 
   const goals = await sb.from('goals').select('id', { count: 'exact', head: true });
   out.goalTables = goals.error ? 'missing — run 0002_release2_goals.sql' : 'ok';
+  const playbook = await sb.from('goals').select('goal_type', { head: true });
+  out.playbookColumns = playbook.error ? 'missing — run 0003_goal_playbooks.sql' : 'ok';
+  const r4 = await sb.from('letters').select('id', { count: 'exact', head: true });
+  out.companionTables = r4.error ? 'missing — run 0004_release4_companion.sql' : 'ok';
   out.geminiKey = Boolean(process.env.GEMINI_API_KEY);
 
   const users = await sb.auth.admin.listUsers({ page: 1, perPage: 10 });

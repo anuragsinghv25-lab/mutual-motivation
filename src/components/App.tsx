@@ -16,6 +16,8 @@ import { AccessPrompt } from './Access';
 import { SecurityNotice, useSecurityEvents } from './Security';
 import { THEMES, type Mode } from '@/lib/theme';
 import type { Rhythm } from '@/lib/data';
+import { useRhythm } from '@/lib/companion';
+import { NudgeBanner } from './Companion';
 import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
 import { CoupleProvider, type Side } from '@/lib/store';
 
@@ -59,6 +61,8 @@ export default function App() {
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [pendingPin, setPendingPin] = useState<string | null>(null);
   const securityEvents = useSecurityEvents(phase === 'app' ? userId : null);
+  const liveRhythm = useRhythm(phase === 'app' ? userId : null);
+  const shownRhythm: Rhythm = liveRhythm?.state ?? rhythm;
 
   // Mode tokens live on <html> so portalled sheets pick them up too.
   useEffect(() => {
@@ -255,15 +259,16 @@ export default function App() {
                     transition={{ duration: 0.25 }}
                     className="flex-1 px-5 pb-32 pt-3"
                   >
-                    {tab === 'today' && <Today mode={user} rhythm={rhythm} onCheckIn={() => setCheckIn(true)} />}
+                    {tab === 'today' && <Today mode={user} rhythm={shownRhythm} onCheckIn={() => setCheckIn(true)} />}
                     {tab === 'goals' && <Goals mode={user} />}
                     {tab === 'focus' && <Focus mode={user} />}
-                    {tab === 'together' && <Together mode={user} />}
-                    {tab === 'momo' && <Comfort mode={user} rhythm={rhythm} setRhythm={setRhythm} />}
+                    {tab === 'together' && <Together mode={user} userId={userId} />}
+                    {tab === 'momo' && <Comfort mode={user} rhythm={shownRhythm} setRhythm={setRhythm} userId={userId} reason={liveRhythm?.reason} />}
                   </motion.div>
                 </AnimatePresence>
 
                 <AccessPrompt mode={user} />
+                {userId && <NudgeBanner mode={user} userId={userId} />}
                 <BottomNav tab={tab} setTab={setTab} buddy={theme.companion} />
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
                 <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />

@@ -105,3 +105,21 @@ Without a key, the Goal Coach still works, but it uses general questions and a s
 - **Something changed:** say what changed. Momo shows what carries over, what's dropped and what's new before you accept. Finished work is always kept. The plan becomes v2, v3… with the reason recorded.
 - **Sharing:** each goal has its own "Include in sharing" switch. The other person sees it only during an accepted 24h share, and your answers to Momo's questions are never shared.
 - The Gemini key is only ever used by the app's server, and only for a logged-in one of you.
+
+---
+
+# Release 4: companion
+
+## 1. Run the SQL
+
+In Supabase → SQL Editor, paste and run `supabase/migrations/0004_release4_companion.sql`
+(and `0003_goal_playbooks.sql` first if you haven't). Both are safe to run twice.
+Check: `/api/health` should show `companionTables: "ok"` and `playbookColumns: "ok"`.
+
+## What's new
+
+- **Shared question every 2–3 days.** AI-written (Gemini), light by default. You only see the other person's answer after you answer. "Go deeper" moves to the next level only when **both** of you tap it.
+- **How are you feeling?** Private (only you, never sent to AI). Each feeling opens a small tool: grounding (anxious), hug + 3 good things (low), brain-dump → pick one (too much), write-and-burn (frustrated, never saved), nap timer (drained), "thinking of you" nudge (lonely). If anything typed sounds like danger, the app shows Tele-MANAS 14416 / 112 instead of anything else.
+- **Nudges** appear as a banner in the app (phone push comes in R5). Max one per 10 minutes.
+- **Open when… letters.** Write one for a moment ("when you doubt yourself"). The other person sees only the line until they open it; the writer gets a "letter opened" banner.
+- **Real "how you seem lately"** from the last 3 weeks of tasks, goal steps, focus and check-ins, with a short daily note from Momo/Mimi (one Gemini call a day; only uses the state, your goal and step count).

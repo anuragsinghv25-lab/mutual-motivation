@@ -1,19 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { LockIcon, Mail01Icon, EyeIcon } from '@hugeicons/core-free-icons';
+import { EyeIcon } from '@hugeicons/core-free-icons';
+import { LettersCard, QuestionCard } from '../Companion';
 import { LockedPartner, ViewingUntil } from '../Access';
 import PulseHeart from '../bits/PulseHeart';
 import { Card, Label, Avatar } from '../ui';
-import { questionOfDay } from '@/lib/data';
 import { useCouple } from '@/lib/store';
 import { useGoals } from '@/lib/goals';
 import { GoalCard } from './Goals';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
-export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
+export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutral'>; userId: string | null }) {
   const t = THEMES[mode];
   const data = useCouple();
   const goals = useGoals();
@@ -28,8 +28,6 @@ export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   useEffect(() => {
     if (tracking) void markSeen();
   }, [tracking, markSeen]);
-  const [answer, setAnswer] = useState('');
-  const [answered, setAnswered] = useState(false);
 
   return (
     <div className="flex flex-col gap-4">
@@ -138,43 +136,7 @@ export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
         )}
       </AnimatePresence>
 
-      {/* Question every few days */}
-      <Card>
-        <div className="flex items-center justify-between">
-          <Label>Question · level {questionOfDay.level}</Label>
-          <span className="mm-chip">every 2–3 days</span>
-        </div>
-        <p className="mt-3 text-lg font-bold leading-snug">{questionOfDay.text}</p>
-        {!answered ? (
-          <div className="mt-3 flex flex-col gap-2">
-            <textarea
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              rows={2}
-              placeholder="Your answer…"
-              className="resize-none rounded-2xl bg-[var(--mm-primary-soft)] px-3 py-2 text-sm outline-none placeholder:text-[var(--mm-soft)]"
-            />
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1 text-xs font-semibold text-[var(--mm-soft)]">
-                <HugeiconsIcon icon={LockIcon} size={14} /> {t.partner} answered · hidden till you do
-              </span>
-              <button
-                onClick={() => answer.trim() && setAnswered(true)}
-                className="rounded-full bg-[var(--mm-primary)] px-4 py-2 text-sm font-bold text-white"
-              >
-                Reveal
-              </button>
-            </div>
-          </div>
-        ) : (
-          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 flex flex-col gap-2">
-            <div className="self-end rounded-2xl rounded-br-md bg-[var(--mm-primary)] px-3 py-2 text-sm text-white">{answer}</div>
-            <div className="self-start rounded-2xl rounded-bl-md px-3 py-2 text-sm text-white" style={{ background: partnerColor[mode] }}>
-              {mode === 'her' ? 'You laughing at my terrible joke on the call 😄' : 'Finishing chapter 4 and your voice note after 😊'}
-            </div>
-          </motion.div>
-        )}
-      </Card>
+      <QuestionCard mode={mode} userId={userId} />
 
       {/* Wins */}
       <Card>
@@ -194,18 +156,7 @@ export default function Together({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
         </ul>
       </Card>
 
-      {/* Sunday letter */}
-      <Card>
-        <div className="flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[var(--mm-accent-soft)]" style={{ color: 'var(--mm-accent)' }}>
-            <HugeiconsIcon icon={Mail01Icon} size={22} />
-          </div>
-          <div className="flex-1">
-            <div className="font-extrabold">Sunday letter</div>
-            <div className="text-xs font-semibold text-[var(--mm-soft)]">Wins · misses · next week&apos;s top 3 — opens Sunday</div>
-          </div>
-        </div>
-      </Card>
+      <LettersCard mode={mode} userId={userId} />
     </div>
   );
 }

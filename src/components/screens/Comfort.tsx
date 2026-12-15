@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import Mascot from '../Mascot';
 import Stack from '../bits/Stack';
 import { Card, Label } from '../ui';
+import { FeelingsCard } from '../Companion';
+import { useCompanionNote } from '@/lib/companion';
 import { comfortCards, rhythms, type Rhythm } from '@/lib/data';
 import { THEMES, type Mode } from '@/lib/theme';
 
@@ -14,12 +16,17 @@ export default function Comfort({
   mode,
   rhythm,
   setRhythm,
+  userId,
+  reason,
 }: {
   mode: Exclude<Mode, 'neutral'>;
   rhythm: Rhythm;
   setRhythm: (r: Rhythm) => void;
+  userId: string | null;
+  reason?: string;
 }) {
   const r = rhythms[rhythm];
+  const note = useCompanionNote(userId, rhythm, reason ?? '');
   const [hug, setHug] = useState(false);
   const [fixed, setFixed] = useState(false);
 
@@ -38,10 +45,10 @@ export default function Comfort({
                 <div className="text-xl font-extrabold">
                   {r.emoji} {r.label}
                 </div>
-                <div className="text-xs text-[var(--mm-soft)]">{r.read}</div>
+                <div className="text-xs text-[var(--mm-soft)]">{userId && reason ? reason : r.read}</div>
               </div>
             </div>
-            <div className="mt-3 rounded-2xl bg-[var(--mm-primary-soft)] p-4 text-[15px] font-semibold leading-snug">{r.response}</div>
+            <div className="mt-3 rounded-2xl bg-[var(--mm-primary-soft)] p-4 text-[15px] font-semibold leading-snug">{note ?? r.response}</div>
           </motion.div>
         </AnimatePresence>
         <div className="mt-3 flex items-center justify-between">
@@ -57,8 +64,10 @@ export default function Comfort({
         </div>
       </Card>
 
-      {/* Prototype: preview states */}
-      <div>
+      <FeelingsCard mode={mode} userId={userId} onHug={() => setHug(true)} />
+
+      {/* Demo only: preview states */}
+      {!userId && <div>
         <div className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--mm-soft)]">Preview · how {THEMES[mode].companion} responds</div>
         <div className="mm-scroll -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
           {order.map((k) => (
@@ -76,7 +85,7 @@ export default function Comfort({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Comfort cards */}
       <div>
