@@ -80,6 +80,12 @@ export async function POST(request: Request) {
       }
       return json(await send('game', g.id, 'games', `⚡ ${me} played today’s sprint`, theyPlayed ? 'Open Brain games to compare scores' : 'Same questions for you — beat the score?', '/?tab=games'));
     }
+    case 'cheer': {
+      if (!id) return fail('Missing id');
+      const { data: c } = await sb.from('cheers').select('id, ref_text').eq('id', id).eq('from_user', user.id).eq('to_user', partner.id).gte('created_at', RECENT()).maybeSingle();
+      if (!c) return json({ sent: 0, skipped: 'not found' });
+      return json(await send('cheer', c.id, 'nudges', `💗 ${me} cheered your win`, c.ref_text ? `“${c.ref_text}”` : 'Keep going!', '/?tab=together'));
+    }
     default:
       return fail('Unknown event');
   }

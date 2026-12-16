@@ -30,7 +30,7 @@ async function post(path: string, body: object) {
 }
 
 /** Tell the server something happened, so it can notify the other person. Fire and forget. */
-export function pushEvent(kind: 'nudge' | 'letter_new' | 'letter_opened' | 'share' | 'answer' | 'game', id?: string) {
+export function pushEvent(kind: 'nudge' | 'letter_new' | 'letter_opened' | 'share' | 'answer' | 'game' | 'cheer', id?: string) {
   if (!supabase) return;
   void post('/api/push/event', { kind, id });
 }

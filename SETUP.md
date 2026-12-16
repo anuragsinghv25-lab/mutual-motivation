@@ -166,3 +166,14 @@ Run `supabase/migrations/0007_release7_games.sql` in the SQL Editor (safe to run
 - **Today's sprint:** 60 s of + − × ÷, the same questions for both of you. One try counts.
 - **Practice sprint:** pick operations, digits (1–4) and mode (60 s blitz / 20 questions). Personal bests per setup.
 - You only see the other person's time/score **after you've played** (before that: "🔒 played"). A notification tells the other person when you've played (switch: Notifications → Brain games).
+
+---
+
+# Release 8: find your why + real cheers
+
+Run `supabase/migrations/0008_release8_why.sql` in the SQL Editor (safe to run twice).
+
+- **Find your why:** a ✨ button under every goal (and inside the goal). New goals start it right after the plan is made. About 6 questions: why it matters (Momo/Mimi asks "and why does that matter?" up to twice), who else it's for, how much it matters out of 10 + "why not lower?", the day it's done, what will get in the way. Gemini turns it into a poster line, your why, an "I'm someone who…" line and 2–3 if-then plans — you edit before saving. Private unless you tick "Show my why".
+- **Poster:** top of Goals. Tap to flip to your if-then plans. 📱 Wallpaper makes a lock-screen image (Share → Save Image → set as wallpaper). Weekly "still an 8/10?" check-in.
+- **Reminders:** with a why, the ~8 pm nudge is written by Gemini in your own words and names what's open this week (it can also come on days you showed up if 2+ goal steps are piling up). The ~10 pm one quotes one of your own if-then plans.
+- **Wins:** finished tasks, goal steps and 25+ min focus sessions. Tap 🤍 on the other person's win to cheer — they get a notification and see "💗 cheered".

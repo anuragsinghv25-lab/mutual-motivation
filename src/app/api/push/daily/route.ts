@@ -9,6 +9,59 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { admin } from '@/lib/server/admin';
 import { istToday, addDays } from '@/lib/server/coach';
 import { notify } from '@/lib/server/push';
+import { askJson, hasGemini } from '@/lib/server/gemini';
+import { nudgeSchema } from '@/lib/server/why';
+
+export const maxDuration = 60;
+
+interface WhyRow {
+  goal_id: string;
+  poster_line: string | null;
+  why: string;
+  for_whom: string | null;
+  identity: string | null;
+  plans: { if: string; then: string }[];
+}
+
+/** Goal steps planned for this week up to today, and which are still open. */
+async function goalWeek(sb: SupabaseClient, userId: string, today: string) {
+  const dow = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const mon = addDays(today, -dow);
+  const { data } = await sb.from('goal_tasks').select('text, status, day').eq('user_id', userId).gte('day', mon).lte('day', today).neq('status', 'dropped');
+  const open = (data ?? []).filter((x) => x.status !== 'done');
+  return { planned: data?.length ?? 0, open: open.length, next: open.sort((a, b) => (a.day < b.day ? -1 : 1))[0]?.text ?? null };
+}
+
+/** A short notification in their own words, written by Gemini. Falls back to null. */
+async function whyNudge(opts: { name: string; buddy: string; situation: string; missing: string; why: WhyRow; goal: string }) {
+  if (!hasGemini()) return null;
+  try {
+    const out = await askJson<{ title: string; body: string }>({
+      system: `You are ${opts.buddy}, a warm companion in a small private app. You write ONE phone notification. JSON only.`,
+      prompt: `Write a notification for ${opts.name}.
+Situation: ${opts.situation}
+What's open: ${opts.missing}
+Their goal: "${opts.goal}"
+Their why (their own words): "${opts.why.poster_line || opts.why.why}"${opts.why.for_whom ? `\nWho it's for: ${opts.why.for_whom}` : ''}${opts.why.identity ? `\nIdentity: ${opts.why.identity}` : ''}
+
+Rules:
+- title max 40 characters, body max 140 characters, may use 1 emoji;
+- remind them of THEIR why in their words, then suggest ONE tiny concrete step (10–20 minutes);
+- warm and choice-giving ("want to…", "how about…"), never guilt, never "you failed", never shouting;
+- if they missed days, be kind first (missing a day is normal), then the tiny step;
+- no therapy words, no relationship pressure.
+Return {"title": "...", "body": "..."}.`,
+      schema: nudgeSchema,
+      budgetMs: 20_000,
+    });
+    const title = String(out.title ?? '').trim().slice(0, 60);
+    const body = String(out.body ?? '').trim().slice(0, 180);
+    return title && body ? { title, body } : null;
+  } catch (e) {
+    console.error('why nudge', e);
+    return null;
+  }
+}
 
 const pick = <T,>(list: T[], seed: string) => list[[...seed].reduce((a, c) => a + c.charCodeAt(0), 0) % list.length];
 const fmtMin = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`);
@@ -62,6 +115,10 @@ export async function GET(request: Request) {
     const seed = `${today}${p.side}${slot}`;
     const { data: goal } = await sb.from('goals').select('title').eq('user_id', p.id).eq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
     const results: unknown[] = [];
+    const { data: whyRow } = await sb.from('goal_whys').select('goal_id, poster_line, why, for_whom, identity, plans').eq('user_id', p.id).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+    const why = whyRow as WhyRow | null;
+    const whyGoal = why ? (await sb.from('goals').select('title, status').eq('id', why.goal_id).maybeSingle()).data : null;
+    const gw = await goalWeek(sb, p.id, today);
 
     // Sunday: short weekly recap for everyone (even on great weeks)
     if (slot === 'evening' && isSunday) {
@@ -88,9 +145,39 @@ export async function GET(request: Request) {
       );
     }
 
-    if (activeToday) {
+    const behind = gw.open >= 2;
+    if (activeToday && !(slot === 'evening' && why && whyGoal?.status === 'active' && behind)) {
       out[p.side] = results.length ? results : 'already showed up';
       continue;
+    }
+
+    // With a why: personal messages in their own words
+    if (why && whyGoal?.status === 'active') {
+      let msg: { title: string; body: string } | null = null;
+      if (slot === 'late') {
+        const plan = (why.plans ?? [])[[...seed].reduce((x, c) => x + c.charCodeAt(0), 0) % Math.max(1, (why.plans ?? []).length)];
+        if (plan) msg = { title: '🌙 Your own plan', body: `If ${plan.if.replace(/^if\s+/i, '')} → ${plan.then.replace(/^then\s+/i, '')}. Tonight counts too.` };
+      } else {
+        const missedYesterday = !a.days.has(yesterday) && !isNew;
+        const situation = activeToday
+          ? 'They showed up today, but goal steps are piling up this week.'
+          : missedYesterday
+            ? 'Nothing yesterday and nothing yet today (it is about 8 pm).'
+            : 'Nothing logged yet today (it is about 8 pm).';
+        const missing = gw.planned
+          ? `${gw.open} of ${gw.planned} goal steps this week are still open${gw.next ? `; next one: "${gw.next}"` : ''}`
+          : 'no goal steps planned yet this week';
+        msg = await whyNudge({ name: p.display_name, buddy: p.side === 'her' ? 'Mimi the bunny' : 'Momo the fox', situation, missing, why, goal: whyGoal.title as string });
+      }
+      if (msg) {
+        results.push(await notify(sb, { from: null, to: p.id, kind: slot === 'late' ? 'late' : 'daily', ref: today, setting: 'daily', message: { ...msg, url: '/?tab=goals' } }));
+        out[p.side] = results;
+        continue;
+      }
+      if (activeToday) {
+        out[p.side] = results.length ? results : 'active, no message';
+        continue;
+      }
     }
 
     let title: string;

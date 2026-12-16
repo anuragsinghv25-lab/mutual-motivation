@@ -35,7 +35,7 @@ export interface CoupleData {
   partnerStudying: { since: number } | null;
   seenByPartnerAt: string | null;
   cheersToday: number;
-  wins: { who: 'you' | 'partner'; text: string; ago: string }[];
+  wins: Win[];
   journeyDay: number;
   journeyTotal: number;
   actions: {
@@ -50,8 +50,22 @@ export interface CoupleData {
     logFocus: (minutes: number, planned: number, withPartner: boolean) => Promise<void>;
     setStudying: (v: boolean) => void;
     cheer: () => Promise<void>;
+    cheerWin: (win: Win) => Promise<void>;
     markSeen: () => Promise<void>;
   };
+}
+
+/** A finished task, a finished goal step, or a 25+ minute focus session. */
+export interface Win {
+  id: string;
+  kind: 'task' | 'goal' | 'focus';
+  who: 'you' | 'partner';
+  text: string;
+  ago: string;
+  /** I cheered this (their win) */
+  cheered: boolean;
+  /** they cheered this (my win) */
+  cheeredByThem: boolean;
 }
 
 const Ctx = createContext<CoupleData | null>(null);
@@ -118,7 +132,7 @@ function useDemo(side: Side): CoupleData {
     partnerStudying: p.studyingNow ? { since: now - p.studyingFor * 60000 } : null,
     seenByPartnerAt: new Date(now - 40 * 60000).toISOString(),
     cheersToday: 2,
-    wins: sampleWins.map((w) => ({ who: w.who as 'you' | 'partner', text: w.text, ago: w.ago })),
+    wins: sampleWins.map((w, i) => ({ id: `demo-win-${i}`, kind: 'task' as const, who: w.who as 'you' | 'partner', text: w.text, ago: w.ago, cheered: false, cheeredByThem: w.who === 'you' })),
     journeyDay: journeyDay[side],
     journeyTotal: journeyDay.total,
     actions: {
@@ -148,6 +162,7 @@ function useDemo(side: Side): CoupleData {
       logFocus: async (m) => setFocus((f) => f + m),
       setStudying: () => {},
       cheer: async () => {},
+      cheerWin: async () => {},
       markSeen: async () => {},
     },
   };
@@ -165,7 +180,8 @@ interface Snapshot {
   partnerCheckin: { energy: number; line: string | null } | null;
   seenAt: string | null;
   cheersToday: number;
-  wins: { user_id: string; text: string; done_at: string }[];
+  wins: { id: string; kind: Win['kind']; user_id: string; text: string; at: string }[];
+  cheerRefs: { from_user: string; ref_id: string }[];
 }
 
 const emptySnap: Snapshot = {
@@ -179,6 +195,7 @@ const emptySnap: Snapshot = {
   seenAt: null,
   cheersToday: 0,
   wins: [],
+  cheerRefs: [],
 };
 
 function useLive(side: Side, userId: string): CoupleData {
@@ -192,12 +209,15 @@ function useLive(side: Side, userId: string): CoupleData {
   const load = useCallback(async () => {
     const today = istDay();
     const weekStart = istDay(-6);
-    const [profiles, requests, tasks, focus, wins] = await Promise.all([
+    const [profiles, requests, tasks, focus, wins, goalWins, focusWins, cheerRefs] = await Promise.all([
       sb.from('profiles').select('id, side, created_at'),
       sb.from('access_requests').select('id, requester, owner, status, expires_at').in('status', ['pending', 'approved']).order('created_at', { ascending: false }).limit(20),
       sb.from('tasks').select('id, user_id, text, done').eq('day', today).order('created_at'),
       sb.from('focus_sessions').select('user_id, day, minutes').gte('day', weekStart),
-      sb.from('tasks').select('user_id, text, done_at').eq('done', true).order('done_at', { ascending: false }).limit(5),
+      sb.from('tasks').select('id, user_id, text, done_at').eq('done', true).not('done_at', 'is', null).order('done_at', { ascending: false }).limit(8),
+      sb.from('goal_tasks').select('id, user_id, text, done_at').eq('status', 'done').not('done_at', 'is', null).order('done_at', { ascending: false }).limit(8),
+      sb.from('focus_sessions').select('id, user_id, minutes, created_at').gte('minutes', 25).order('created_at', { ascending: false }).limit(8),
+      sb.from('cheers').select('from_user, ref_id').not('ref_id', 'is', null).order('created_at', { ascending: false }).limit(200),
     ]);
     const me = profiles.data?.find((p) => p.id === userId);
     const partner = profiles.data?.find((p) => p.id !== userId) ?? null;
@@ -240,7 +260,14 @@ function useLive(side: Side, userId: string): CoupleData {
       partnerCheckin,
       seenAt,
       cheersToday,
-      wins: (wins.data ?? []).filter((w) => w.done_at) as Snapshot['wins'],
+      wins: [
+        ...(wins.data ?? []).map((w) => ({ id: w.id, kind: 'task' as const, user_id: w.user_id, text: w.text, at: w.done_at as string })),
+        ...(goalWins.data ?? []).map((w) => ({ id: w.id, kind: 'goal' as const, user_id: w.user_id, text: w.text, at: w.done_at as string })),
+        ...(focusWins.data ?? []).map((w) => ({ id: w.id, kind: 'focus' as const, user_id: w.user_id, text: `${w.minutes} min focus session`, at: w.created_at as string })),
+      ]
+        .sort((a, b) => (a.at < b.at ? 1 : -1))
+        .slice(0, 8),
+      cheerRefs: (cheerRefs.data ?? []) as Snapshot['cheerRefs'],
     });
     setReady(true);
   }, [sb, userId]);
@@ -332,6 +359,17 @@ function useLive(side: Side, userId: string): CoupleData {
         const to = partnerIdRef.current;
         if (to) await sb.from('cheers').insert({ to_user: to });
       },
+      cheerWin: async (win) => {
+        const to = partnerIdRef.current;
+        if (!to || win.who !== 'partner') return;
+        if (win.cheered) {
+          await sb.from('cheers').delete().eq('from_user', userId).eq('ref_id', win.id);
+        } else {
+          const { data } = await sb.from('cheers').insert({ to_user: to, kind: 'heart', ref_id: win.id, ref_kind: win.kind, ref_text: win.text.slice(0, 200) }).select('id').single();
+          if (data) pushEvent('cheer', data.id);
+        }
+        await load();
+      },
       markSeen: async () => {
         const owner = partnerIdRef.current;
         if (owner) await sb.from('seen').upsert({ viewer: userId, owner, section: 'day', seen_at: new Date().toISOString() });
@@ -366,7 +404,15 @@ function useLive(side: Side, userId: string): CoupleData {
     partnerStudying: snap.access.sharedUntil ? studying : null,
     seenByPartnerAt: snap.seenAt && snap.seenAt.slice(0, 10) >= istDay(-1) ? snap.seenAt : null,
     cheersToday: snap.cheersToday,
-    wins: snap.wins.map((w) => ({ who: w.user_id === userId ? 'you' : 'partner', text: w.text, ago: timeAgo(w.done_at) })),
+    wins: snap.wins.map((w) => ({
+      id: w.id,
+      kind: w.kind,
+      who: w.user_id === userId ? 'you' : 'partner',
+      text: w.text,
+      ago: timeAgo(w.at),
+      cheered: snap.cheerRefs.some((c) => c.ref_id === w.id && c.from_user === userId),
+      cheeredByThem: snap.cheerRefs.some((c) => c.ref_id === w.id && c.from_user !== userId),
+    })),
     journeyDay: Math.max(1, dayNo),
     journeyTotal: 66,
     actions,

@@ -11,6 +11,8 @@ import { Card, Label } from '../ui';
 import { THEMES, type Mode } from '@/lib/theme';
 import { istDay } from '@/lib/supabase';
 import { coach, useGoals, type CoachQuestion, type GapAnalysis, type GoalView, type PlanDraft, type ReplanDraft } from '@/lib/goals';
+import { WhyFlow, WhyPoster, WhySection } from '../Why';
+import { useWhys } from '@/lib/why';
 
 type Side = Exclude<Mode, 'neutral'>;
 
@@ -26,20 +28,27 @@ function addDays(d: string, n: number) {
 
 /* ───────────────────────── screen ───────────────────────── */
 
-export default function Goals({ mode }: { mode: Side }) {
+export default function Goals({ mode, userId }: { mode: Side; userId: string | null }) {
   const g = useGoals();
   const buddy = THEMES[mode].companion;
   const [openId, setOpenId] = useState<string | null>(null);
   const [wizard, setWizard] = useState(false);
+  const [whyFor, setWhyFor] = useState<string | null>(null);
   const open = g.mine.find((x) => x.id === openId) ?? null;
   const active = g.mine.filter((x) => x.status !== 'archived');
+  const whys = useWhys(userId, g.mine[0]?.id);
+  const posters = active.filter((x) => x.status === 'active').flatMap((goal) => {
+    const why = whys.byGoal(goal.id);
+    return why ? [{ goal, why }] : [];
+  });
+  const whyGoal = whyFor ? (g.mine.find((x) => x.id === whyFor) ?? null) : null;
 
   return (
     <div className="flex flex-col gap-4">
       <AnimatePresence mode="wait">
         {open ? (
           <motion.div key="detail" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }}>
-            <GoalDetail mode={mode} goal={open} onBack={() => setOpenId(null)} />
+            <GoalDetail mode={mode} goal={open} whys={whys} onBack={() => setOpenId(null)} />
           </motion.div>
         ) : (
           <motion.div key="list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col gap-4">
@@ -56,6 +65,8 @@ export default function Goals({ mode }: { mode: Side }) {
 
             {g.weekNote && <div className="mm-chip self-start">🗓 {g.weekNote}</div>}
 
+            <WhyPoster mode={mode} items={posters} whys={whys} onOpenGoal={setOpenId} />
+
             {!g.ready && <div className="py-10 text-center text-sm text-[var(--mm-soft)]">Loading…</div>}
             {g.ready && active.length === 0 && (
               <Card>
@@ -70,7 +81,25 @@ export default function Goals({ mode }: { mode: Side }) {
               </Card>
             )}
             {active.map((goal, i) => (
-              <GoalCard key={goal.id} goal={goal} delay={i * 0.05} onOpen={() => setOpenId(goal.id)} />
+              <div key={goal.id} className="flex flex-col gap-2">
+                <GoalCard goal={goal} delay={i * 0.05} onOpen={() => setOpenId(goal.id)} />
+                {whys.ready && !whys.byGoal(goal.id) && goal.status === 'active' && (
+                  <motion.button
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setWhyFor(goal.id)}
+                    className="flex items-center gap-3 rounded-[20px] border-2 border-dashed border-[var(--mm-primary)] px-4 py-3 text-left"
+                  >
+                    <span className="text-xl">✨</span>
+                    <span className="flex-1">
+                      <span className="block text-sm font-extrabold">Find your why for this goal</span>
+                      <span className="block text-[11px] text-[var(--mm-soft)]">5 minutes with {buddy} · powers your poster and reminders</span>
+                    </span>
+                    <span className="font-bold text-[var(--mm-primary-ink)]">→</span>
+                  </motion.button>
+                )}
+              </div>
             ))}
           </motion.div>
         )}
@@ -84,10 +113,12 @@ export default function Goals({ mode }: { mode: Side }) {
             onDone={(id) => {
               setWizard(false);
               setOpenId(id);
+              setWhyFor(id);
             }}
           />
         )}
       </AnimatePresence>
+      <AnimatePresence>{whyGoal && <WhyFlow mode={mode} goal={whyGoal} whys={whys} onClose={() => setWhyFor(null)} />}</AnimatePresence>
     </div>
   );
 }
@@ -704,7 +735,7 @@ function NewGoalWizard({ mode, onClose, onDone }: { mode: Side; onClose: () => v
 
 /* ───────────────────────── goal detail ───────────────────────── */
 
-function GoalDetail({ mode, goal, onBack }: { mode: Side; goal: GoalView; onBack: () => void }) {
+function GoalDetail({ mode, goal, whys, onBack }: { mode: Side; goal: GoalView; whys: ReturnType<typeof useWhys>; onBack: () => void }) {
   const g = useGoals();
   const t = THEMES[mode];
   const [replan, setReplan] = useState(false);
@@ -729,7 +760,8 @@ function GoalDetail({ mode, goal, onBack }: { mode: Side; goal: GoalView; onBack
         </div>
       </div>
 
-      {goal.motivation && <div className="rounded-2xl bg-[var(--mm-primary-soft)] p-4 text-[15px] font-semibold text-[var(--mm-primary-ink)]">💛 {goal.motivation}</div>}
+      {goal.motivation && !whys.byGoal(goal.id) && <div className="rounded-2xl bg-[var(--mm-primary-soft)] p-4 text-[15px] font-semibold text-[var(--mm-primary-ink)]">💛 {goal.motivation}</div>}
+      <WhySection mode={mode} goal={goal} whys={whys} />
 
       {goal.analysis?.gaps?.length ? (
         <Card>

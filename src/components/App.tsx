@@ -291,7 +291,7 @@ export default function App() {
                       </div>
                     )}
                     {tab === 'today' && <Today mode={user} rhythm={shownRhythm} userId={userId} onCheckIn={() => setCheckIn(true)} onOpenProgress={() => setTab('progress')} onOpenGames={() => setTab('games')} />}
-                    {tab === 'goals' && <Goals mode={user} />}
+                    {tab === 'goals' && <Goals mode={user} userId={userId} />}
                     {tab === 'focus' && <Focus mode={user} />}
                     {tab === 'games' && <GamesScreen mode={user} userId={userId} onBack={() => setTab('today')} />}
                     {tab === 'progress' && <Progress mode={user} userId={userId} onBack={() => setTab('today')} />}

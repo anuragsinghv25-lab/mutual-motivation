@@ -315,7 +315,7 @@ export function FeelingsCard({ mode, userId, onHug }: { mode: Side; userId: stri
   );
 }
 
-function SafetyNote() {
+export function SafetyNote() {
   return (
     <div className="mt-4 rounded-2xl bg-[var(--mm-accent-soft)] p-4 text-left text-sm leading-relaxed">
       <div className="font-extrabold">You matter, and you don’t have to carry this alone.</div>

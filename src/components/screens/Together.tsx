@@ -11,12 +11,14 @@ import { Card, Label, Avatar } from '../ui';
 import { useCouple } from '@/lib/store';
 import { useGoals } from '@/lib/goals';
 import { GoalCard } from './Goals';
+import { useWhys } from '@/lib/why';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
 export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutral'>; userId: string | null }) {
   const t = THEMES[mode];
   const data = useCouple();
   const goals = useGoals();
+  const whys = useWhys(userId);
   const tracking = data.canSee;
   const week = data.week;
   const mine = week.mine;
@@ -99,9 +101,15 @@ export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutra
               <Card>
                 <Label>{t.partner}&apos;s goals</Label>
                 <div className="mt-3 flex flex-col gap-3">
-                  {goals.partner.map((goal) => (
-                    <GoalCard key={goal.id} goal={goal} color={partnerColor[mode]} />
-                  ))}
+                  {goals.partner.map((goal) => {
+                    const why = whys.byGoal(goal.id);
+                    return (
+                      <div key={goal.id} className="flex flex-col gap-1.5">
+                        <GoalCard goal={goal} color={partnerColor[mode]} />
+                        {why?.shared && <div className="px-2 text-sm italic text-[var(--mm-soft)]">💛 {t.partner}’s why: “{why.poster_line || why.why}”</div>}
+                      </div>
+                    );
+                  })}
                 </div>
               </Card>
             )}
@@ -142,15 +150,31 @@ export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutra
       <Card>
         <Label>Wins</Label>
         <ul className="mt-3 flex flex-col gap-3">
-          {data.wins.length === 0 && <li className="text-sm text-[var(--mm-soft)]">Finish a task and it shows up here</li>}
-          {data.wins.filter((w) => data.canSee || w.who === 'you').map((w, k) => (
-            <li key={k} className="flex items-center gap-3">
+          {data.wins.length === 0 && <li className="text-sm text-[var(--mm-soft)]">Finish a task, a goal step or a 25-min focus and it shows up here</li>}
+          {data.wins.filter((w) => data.canSee || w.who === 'you').map((w) => (
+            <li key={`${w.kind}-${w.id}`} className="flex items-center gap-3">
               <Avatar name={w.who === 'you' ? t.user : t.partner} color={w.who === 'you' ? 'var(--mm-primary)' : partnerColor[mode]} size={32} />
-              <div className="flex-1">
-                <div className="text-sm font-bold">{w.text}</div>
-                <div className="text-[11px] text-[var(--mm-soft)]">{w.ago}</div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-bold">
+                  {w.kind === 'goal' ? '🎯 ' : w.kind === 'focus' ? '⏱️ ' : ''}
+                  {w.text}
+                </div>
+                <div className="text-[11px] text-[var(--mm-soft)]">
+                  {w.ago}
+                  {w.who === 'you' && w.cheeredByThem ? ` · 💗 ${t.partner} cheered` : ''}
+                </div>
               </div>
-              <PulseHeart size={30} showCount={false} likedColor="var(--mm-primary)" pillColor="var(--mm-primary-soft)" textColor="var(--mm-ink)" />
+              {w.who === 'partner' && (
+                <motion.button
+                  whileTap={{ scale: 0.85 }}
+                  onClick={() => void data.actions.cheerWin(w)}
+                  aria-label={w.cheered ? 'Undo cheer' : `Cheer ${t.partner}`}
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl"
+                  style={{ background: w.cheered ? 'var(--mm-primary)' : 'var(--mm-primary-soft)' }}
+                >
+                  {w.cheered ? '💗' : '🤍'}
+                </motion.button>
+              )}
             </li>
           ))}
         </ul>
