@@ -7,6 +7,7 @@ import { ArrowLeft01Icon } from '@hugeicons/core-free-icons';
 import { Card, Label } from '../ui';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 import { useGames, type ScoreRow } from '@/lib/gamesData';
+import { useSolo } from '@/lib/solo';
 import {
   CODE_COLORS,
   DAILY_SPRINT,
@@ -32,14 +33,21 @@ type Games = ReturnType<typeof useGames>;
 export default function GamesScreen({ mode, userId, onBack }: { mode: Side; userId: string | null; onBack: () => void }) {
   const t = THEMES[mode];
   const g = useGames(userId);
+  const solo = useSolo();
   const puzzle = useMemo(() => dailyPuzzle(g.today), [g.today]);
   const [playing, setPlaying] = useState<null | { kind: 'puzzle' } | { kind: 'sprint'; config: SprintConfig; daily: boolean; seed: string }>(null);
   const [practice, setPractice] = useState<SprintConfig>({ ops: ['+', '−'], digits: 2, mode: 'blitz' });
 
   const myPuzzle = g.myDaily('puzzle');
-  const theirPuzzle = g.theirDaily('puzzle');
+  // solo: race your own best instead of a companion
+  const pastBest = (game: 'puzzle' | 'sprint') => {
+    const past = g.history.filter((r) => r.game === game && r.daily && r.day !== g.today && r.solved && (game === 'sprint' || r.config === puzzle.kind));
+    if (!past.length) return null;
+    return game === 'sprint' ? past.reduce((a, b) => (b.score > a.score ? b : a)) : past.reduce((a, b) => ((b.ms ?? 1e9) < (a.ms ?? 1e9) ? b : a));
+  };
+  const theirPuzzle = solo ? pastBest('puzzle') : g.theirDaily('puzzle');
   const mySprint = g.myDaily('sprint');
-  const theirSprint = g.theirDaily('sprint');
+  const theirSprint = solo ? pastBest('sprint') : g.theirDaily('sprint');
   const info = PUZZLE_INFO[puzzle.kind];
   const pb = g.best(configKey(practice));
 
@@ -62,10 +70,10 @@ export default function GamesScreen({ mode, userId, onBack }: { mode: Side; user
           <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[var(--mm-primary-soft)] text-3xl">{info.emoji}</div>
           <div className="flex-1">
             <div className="text-lg font-extrabold">{info.name}</div>
-            <div className="text-xs text-[var(--mm-soft)]">Same puzzle for you and {t.partner} · new every day</div>
+            <div className="text-xs text-[var(--mm-soft)]">{solo ? 'A new puzzle every day · beat your best' : `Same puzzle for you and ${t.partner} · new every day`}</div>
           </div>
         </div>
-        <Versus mode={mode} mine={myPuzzle} theirs={theirPuzzle} partnerPlayed={g.partnerPlayed.puzzle} kind="puzzle" />
+        <Versus mode={mode} mine={myPuzzle} theirs={theirPuzzle} partnerPlayed={solo ? Boolean(theirPuzzle) : g.partnerPlayed.puzzle} kind="puzzle" solo={solo} />
         {!myPuzzle && (
           <button onClick={() => setPlaying({ kind: 'puzzle' })} className="mt-4 w-full rounded-full bg-[var(--mm-primary)] py-3 text-sm font-bold text-white">
             Solve it
@@ -80,10 +88,10 @@ export default function GamesScreen({ mode, userId, onBack }: { mode: Side; user
           <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[var(--mm-primary-soft)] text-3xl">⚡</div>
           <div className="flex-1">
             <div className="text-lg font-extrabold">60 seconds · + − × ÷</div>
-            <div className="text-xs text-[var(--mm-soft)]">The same questions for both of you. One try counts.</div>
+            <div className="text-xs text-[var(--mm-soft)]">{solo ? 'One try a day. Beat your best score.' : 'The same questions for both of you. One try counts.'}</div>
           </div>
         </div>
-        <Versus mode={mode} mine={mySprint} theirs={theirSprint} partnerPlayed={g.partnerPlayed.sprint} kind="sprint" />
+        <Versus mode={mode} mine={mySprint} theirs={theirSprint} partnerPlayed={solo ? Boolean(theirSprint) : g.partnerPlayed.sprint} kind="sprint" solo={solo} />
         {!mySprint && (
           <button onClick={() => setPlaying({ kind: 'sprint', config: DAILY_SPRINT, daily: true, seed: `sprint-${g.today}` })} className="mt-4 w-full rounded-full bg-[var(--mm-primary)] py-3 text-sm font-bold text-white">
             Start sprint
@@ -152,7 +160,21 @@ export default function GamesScreen({ mode, userId, onBack }: { mode: Side; user
 
 /* ───────────────────────── you vs partner ───────────────────────── */
 
-function Versus({ mode, mine, theirs, partnerPlayed, kind }: { mode: Side; mine: ScoreRow | null; theirs: ScoreRow | null; partnerPlayed: boolean; kind: 'puzzle' | 'sprint' }) {
+function Versus({
+  mode,
+  mine,
+  theirs,
+  partnerPlayed,
+  kind,
+  solo = false,
+}: {
+  mode: Side;
+  mine: ScoreRow | null;
+  theirs: ScoreRow | null;
+  partnerPlayed: boolean;
+  kind: 'puzzle' | 'sprint';
+  solo?: boolean;
+}) {
   const t = THEMES[mode];
   const show = (r: ScoreRow) => (kind === 'puzzle' ? (r.solved ? `${fmtTime(r.ms ?? 0)}${r.correct ? ` · ${r.correct} ${r.correct === 1 ? 'slip' : 'slips'}` : ''}` : 'gave up') : `${r.score} correct`);
   const score = (r: ScoreRow) => (kind === 'puzzle' ? (r.solved ? -(r.ms ?? 0) : -Infinity) : r.score);
@@ -165,12 +187,12 @@ function Versus({ mode, mine, theirs, partnerPlayed, kind }: { mode: Side; mine:
         {(winner === 'me' || winner === 'tie') && <div className="text-[11px] font-bold">🏆</div>}
       </div>
       <div className="rounded-2xl px-2 py-3" style={{ background: `color-mix(in srgb, ${partnerColor[mode]} 18%, transparent)` }}>
-        <div className="text-[11px] font-bold text-[var(--mm-soft)]">{t.partner}</div>
+        <div className="text-[11px] font-bold text-[var(--mm-soft)]">{solo ? 'Your best' : t.partner}</div>
         <div className="text-lg font-extrabold tabular-nums">
-          {theirs && mine ? show(theirs) : partnerPlayed || theirs ? (mine ? '…' : '🔒 played') : 'not yet'}
+          {solo ? (theirs ? show(theirs) : 'first try!') : theirs && mine ? show(theirs) : partnerPlayed || theirs ? (mine ? '…' : '🔒 played') : 'not yet'}
         </div>
         {(winner === 'them' || winner === 'tie') && <div className="text-[11px] font-bold">🏆</div>}
-        {!mine && (partnerPlayed || theirs) && <div className="text-[10px] font-semibold text-[var(--mm-soft)]">play to see</div>}
+        {!solo && !mine && (partnerPlayed || theirs) && <div className="text-[10px] font-semibold text-[var(--mm-soft)]">play to see</div>}
       </div>
     </div>
   );

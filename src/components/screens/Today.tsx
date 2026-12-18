@@ -40,6 +40,7 @@ export default function Today({
   onOpenProgress,
   onOpenGames,
   userId,
+  gettingStarted,
 }: {
   mode: Exclude<Mode, 'neutral'>;
   rhythm: Rhythm;
@@ -47,6 +48,7 @@ export default function Today({
   onOpenProgress: () => void;
   onOpenGames: () => void;
   userId: string | null;
+  gettingStarted?: (progress: ReturnType<typeof useProgress>) => React.ReactNode;
 }) {
   const progress = useProgress(userId, mode);
   const t = THEMES[mode];
@@ -97,6 +99,8 @@ export default function Today({
         <Mascot mode={mode} mood={celebrate ? 'cheer' : moodFor[rhythm]} size={104} />
       </div>
 
+      {gettingStarted?.(progress)}
+
       {/* Journey → Progress */}
       <motion.button whileTap={{ scale: 0.98 }} onClick={onOpenProgress} className="block w-full text-left">
         <Card delay={0.05}>
@@ -136,6 +140,7 @@ export default function Today({
       </motion.button>
 
       {/* Tasks */}
+      <div id="today-tasks" className="scroll-mt-4" />
       <Card delay={0.1}>
         <div className="mb-3 flex items-center justify-between">
           <Label>Today · {minimum ? 'minimum day' : `${doneCount}/${tasks.length}`}</Label>

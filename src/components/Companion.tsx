@@ -7,6 +7,7 @@ import { LockIcon, Mail01Icon } from '@hugeicons/core-free-icons';
 import Mascot from './Mascot';
 import { Card, Label } from './ui';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
+import { useSolo } from '@/lib/solo';
 import {
   canNudge,
   needsSafety,
@@ -332,6 +333,7 @@ export function SafetyNote() {
 
 function FeelingTool({ mode, userId, feeling, onClose, onHug }: { mode: Side; userId: string | null; feeling: Feeling; onClose: () => void; onHug: () => void }) {
   const t = THEMES[mode];
+  const solo = useSolo();
   const [text, setText] = useState('');
   const [step, setStep] = useState(0);
   const [burned, setBurned] = useState(false);
@@ -451,6 +453,25 @@ function FeelingTool({ mode, userId, feeling, onClose, onHug }: { mode: Side; us
             <p className="mt-1 text-xs text-[var(--mm-soft)]">{napLeft === 0 ? 'Welcome back 🌤️' : 'Keep this screen open'}</p>
           </div>
         )}
+      </>
+    );
+  } else if (feeling === 'lonely' && solo) {
+    content = (
+      <>
+        <div className="text-xl font-extrabold">You’re not alone</div>
+        <p className="mt-1 text-sm text-[var(--mm-soft)]">{t.companion} is right here. And reaching out to one person can change the whole evening.</p>
+        <button onClick={onHug} className="mt-4 w-full rounded-full bg-[var(--mm-primary)] py-3 text-sm font-bold text-white">
+          A hug from {t.companion} 🤍
+        </button>
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent('Hey, was just thinking of you 💭 How are you?')}`}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-2 block w-full rounded-full bg-[#25D366] py-3 text-center text-sm font-bold text-white"
+        >
+          Message a friend on WhatsApp
+        </a>
+        <p className="mt-3 text-center text-xs text-[var(--mm-soft)]">Want someone on this journey with you? Invite a companion from Together.</p>
       </>
     );
   } else if (feeling === 'lonely') {

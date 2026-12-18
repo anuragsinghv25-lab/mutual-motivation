@@ -96,8 +96,8 @@ export const rhythms: Record<Rhythm, { emoji: string; label: string; read: strin
 
 export const journeySlides = [
   { icon: 'tasks', title: 'Tiny steps, every day', body: '3 tasks max. Rough day? A 2-minute minimum still counts.' },
-  { icon: 'focus', title: 'Focus side by side', body: 'See when the other is studying. Tap to join in.' },
+  { icon: 'focus', title: 'Focus, phone down', body: 'A timer for the work that matters. With a companion, see when they’re focusing too.' },
   { icon: 'restart', title: 'Missed a day? No drama', body: 'Never miss twice. Every Monday is a fresh start.' },
   { icon: 'heart', title: 'Your buddy gets you', body: 'Reads your rhythm and sends comfort when you need it.' },
-  { icon: 'grow', title: 'Share when you want', body: 'Tap Share progress. Once the other accepts, you both see each other’s day for 24 hours.' },
+  { icon: 'grow', title: 'Solo or with a companion', body: 'Start on your own with your mascot, or invite someone. Sharing is always both-ways and only for 24 hours.' },
 ];

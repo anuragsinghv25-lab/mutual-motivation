@@ -176,7 +176,7 @@ export default function Together({
                 </div>
                 <div className="text-[11px] text-[var(--mm-soft)]">
                   {w.ago}
-                  {w.who === 'you' && w.cheeredByThem ? ` · 💗 ${t.partner} cheered` : ''}
+                  {solo ? ` · 💗 ${t.companion} cheered` : w.who === 'you' && w.cheeredByThem ? ` · 💗 ${t.partner} cheered` : ''}
                 </div>
               </div>
               {w.who === 'partner' && (

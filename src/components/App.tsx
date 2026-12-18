@@ -20,9 +20,11 @@ import { useRhythm } from '@/lib/companion';
 import { NudgeBanner } from './Companion';
 import { NotifyPrompt } from './Notifications';
 import Progress from './screens/Progress';
+import { GettingStarted } from './GettingStarted';
 import GamesScreen from './screens/Games';
 import { usePush } from '@/lib/push';
-import { supabase, isLive, signInWithGoogle } from '@/lib/supabase';
+import { SoloContext } from '@/lib/solo';
+import { supabase, isLive } from '@/lib/supabase';
 import { WelcomeScreen, UsernameLoginScreen, CreateAccountScreen, ProfileSetupScreen, ForgotScreen, AcceptInviteScreen, ChooseStartScreen, type ProfileDraft } from './Auth';
 import { CompanionCard, IncomingPrompt } from './Companions';
 import { authApi as accountApi, applySession, loadMe, pendingInvite, rememberInvite, forgetInvite, previewInvite, acceptInvite, useCompanions, applyNames, type Me } from '@/lib/account';
@@ -265,7 +267,7 @@ export default function App() {
           {phase === 'loading' && <LoadingScreen key="loading" onDone={onLoaded} />}
           {phase === 'greet' && <GreetScreen key="greet" onPick={pick} />}
           {phase === 'welcome' && (
-            <WelcomeScreen key="welcome" invite={invite} onGoogle={signInWithGoogle} onLogin={() => setPhase('login')} onCreate={() => setPhase('create')} />
+            <WelcomeScreen key="welcome" invite={invite} onLogin={() => setPhase('login')} onCreate={() => setPhase('create')} />
           )}
           {phase === 'login' && (
             <UsernameLoginScreen
@@ -320,6 +322,7 @@ export default function App() {
             </motion.div>
           )}
           {phase === 'app' && user && (
+            <SoloContext.Provider value={isLive && comp.ready && !comp.companion}>
             <CoupleProvider key={`${user}-${userId ?? 'demo'}-${comp.companion?.id ?? 'solo'}`} side={user} userId={userId}>
               <GoalsProvider key={`g-${user}-${userId ?? 'demo'}-${comp.companion?.id ?? 'solo'}`} side={user} userId={userId}>
               <motion.div key="app" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -362,7 +365,17 @@ export default function App() {
                         <NotifyPrompt mode={user} push={push} />
                       </div>
                     )}
-                    {tab === 'today' && <Today mode={user} rhythm={shownRhythm} userId={userId} onCheckIn={() => setCheckIn(true)} onOpenProgress={() => setTab('progress')} onOpenGames={() => setTab('games')} />}
+                    {tab === 'today' && (
+                      <Today
+                        mode={user} rhythm={shownRhythm} userId={userId} onCheckIn={() => setCheckIn(true)} onOpenProgress={() => setTab('progress')}
+                        onOpenGames={() => setTab('games')}
+                        gettingStarted={
+                          isLive && userId
+                            ? (p) => <GettingStarted mode={user} userId={userId} progress={p} pushOn={push.status === 'on'} onGo={setTab} onOpenAccount={() => setAccount(true)} />
+                            : undefined
+                        }
+                      />
+                    )}
                     {tab === 'goals' && <Goals mode={user} userId={userId} />}
                     {tab === 'focus' && <Focus mode={user} />}
                     {tab === 'games' && <GamesScreen mode={user} userId={userId} onBack={() => setTab('today')} />}
@@ -391,6 +404,7 @@ export default function App() {
               </motion.div>
               </GoalsProvider>
             </CoupleProvider>
+            </SoloContext.Provider>
           )}
         </AnimatePresence>
       </main>

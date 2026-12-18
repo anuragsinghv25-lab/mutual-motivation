@@ -61,11 +61,10 @@ export function WelcomeScreen({
   onCreate,
 }: {
   invite: { name: string; username: string | null } | null;
-  onGoogle: () => Promise<string | null>;
+  onGoogle?: () => Promise<string | null>;
   onLogin: () => void;
   onCreate: () => void;
 }) {
-  const [err, setErr] = useState<string | null>(null);
   return (
     <Screen>
       {invite && (
@@ -83,18 +82,13 @@ export function WelcomeScreen({
       <p className="mt-1 text-center text-sm font-semibold text-[var(--mm-soft)]">Goals, focus and tiny daily wins — with a companion.</p>
 
       <div className="mt-7 flex w-full flex-col gap-3">
-        <Big
-          kind="light"
-          onClick={async () => {
-            setErr(null);
-            const e = await onGoogle();
-            if (e) setErr(e);
-          }}
-        >
-          <GoogleG /> Continue with Google
-        </Big>
+        <div className="relative">
+          <Big kind="light" disabled onClick={() => undefined}>
+            <GoogleG /> Continue with Google
+          </Big>
+          <span className="absolute -top-2 right-4 rounded-full bg-[var(--mm-primary)] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">coming soon</span>
+        </div>
         <Big onClick={onCreate}>Create account with @username</Big>
-        {err && <p className="text-center text-xs font-semibold text-[var(--mm-primary-ink)]">{err}</p>}
         <button onClick={onLogin} className="mt-1 text-sm font-bold text-[var(--mm-soft)]">
           I have an account · <span className="underline underline-offset-4">Sign in with @username</span>
         </button>
