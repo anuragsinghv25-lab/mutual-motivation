@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import SoftAurora from './bits/SoftAurora';
-import { LoadingScreen, GreetScreen, JourneyScreen, LoginScreen, SetupPinScreen, RecoveryCodeScreen, ForgotPinScreen, OwnerResetScreen } from './Intro';
+import { LoadingScreen, GreetScreen, JourneyScreen, RecoveryCodeScreen } from './Intro';
 import BottomNav, { type Tab } from './BottomNav';
 import Today from './screens/Today';
 import Focus from './screens/Focus';
@@ -22,29 +22,27 @@ import { NotifyPrompt } from './Notifications';
 import Progress from './screens/Progress';
 import GamesScreen from './screens/Games';
 import { usePush } from '@/lib/push';
-import { supabase, isLive, LOGIN_EMAIL } from '@/lib/supabase';
+import { supabase, isLive, signInWithGoogle } from '@/lib/supabase';
+import { WelcomeScreen, UsernameLoginScreen, CreateAccountScreen, ProfileSetupScreen, ForgotScreen, AcceptInviteScreen, ChooseStartScreen, type ProfileDraft } from './Auth';
+import { CompanionCard, IncomingPrompt } from './Companions';
+import { authApi as accountApi, applySession, loadMe, pendingInvite, rememberInvite, forgetInvite, previewInvite, acceptInvite, useCompanions, applyNames, type Me } from '@/lib/account';
 import { CoupleProvider, type Side } from '@/lib/store';
 
-type Phase = 'loading' | 'greet' | 'login' | 'setup' | 'code' | 'forgot' | 'reset' | 'journey' | 'app';
+type Phase =
+  | 'loading'
+  | 'greet' // demo only
+  | 'welcome'
+  | 'login'
+  | 'create'
+  | 'forgot'
+  | 'code'
+  | 'profile'
+  | 'invite'
+  | 'journey'
+  | 'start'
+  | 'app';
 
-/** Looks up the signed-in user's side and whether they've seen the intro. */
-async function loadProfile(userId: string): Promise<{ side: Side; onboarded: boolean } | null> {
-  if (!supabase) return null;
-  const { data } = await supabase.from('profiles').select('side, onboarded').eq('id', userId).maybeSingle();
-  return data ? { side: data.side as Side, onboarded: data.onboarded } : null;
-}
-
-/** Calls our own server routes (they hold the Supabase service key, never the browser). */
-async function authApi(path: string, body?: object): Promise<{ error?: string; pinSet?: boolean; recoveryCode?: string }> {
-  try {
-    const res = await fetch(`/api/auth/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
-    return await res.json();
-  } catch {
-    return { error: 'No connection. Try again?' };
-  }
-}
-
-/** Sets the signed-in user's PIN (it's their Supabase password). */
+/** Sets the signed-in user's PIN (it's their password). Works for Google accounts too. */
 async function savePin(pin: string): Promise<string | null> {
   if (!supabase) return 'Not connected';
   const { error } = await supabase.auth.updateUser({ password: pin });
@@ -57,19 +55,26 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>('loading');
   const [mode, setMode] = useState<Mode>('neutral');
   const [userId, setUserId] = useState<string | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [tab, setTab] = useState<Tab>('today');
   const [rhythm, setRhythm] = useState<Rhythm>('steady');
   const [checkIn, setCheckIn] = useState(false);
   const [review, setReview] = useState(false);
   const [account, setAccount] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
-  const [pendingPin, setPendingPin] = useState<string | null>(null);
-  const securityEvents = useSecurityEvents(phase === 'app' ? userId : null);
-  const liveRhythm = useRhythm(phase === 'app' ? userId : null);
+  const [codeSide, setCodeSide] = useState<'her' | 'him'>('her');
+  const [afterCodeSession, setAfterCodeSession] = useState<Parameters<typeof applySession>[0] | null>(null);
+  const [forgotFor, setForgotFor] = useState('');
+  const [invite, setInvite] = useState<{ token: string; name: string; username: string | null; side: 'her' | 'him' | null } | null>(null);
+  const inApp = phase === 'app';
+  const securityEvents = useSecurityEvents(inApp ? userId : null);
+  const liveRhythm = useRhythm(inApp ? userId : null);
   const shownRhythm: Rhythm = liveRhythm?.state ?? rhythm;
-  const push = usePush(isLive && phase === 'app' && Boolean(userId));
+  const push = usePush(isLive && inApp && Boolean(userId));
+  const comp = useCompanions(isLive && inApp ? userId : null);
+  if (isLive && me) applyNames(me.display_name, comp.companion?.display_name ?? null);
 
-  // Notification taps open a specific tab (?tab=together), also when the app is already open.
+  // Links: ?tab=… (from notifications) and ?invite=… (from /join/<token>)
   useEffect(() => {
     const TABS: Tab[] = ['today', 'goals', 'focus', 'together', 'momo', 'progress', 'games'];
     const go = (url: string) => {
@@ -78,7 +83,15 @@ export default function App() {
     };
     const first = setTimeout(() => {
       go(location.href);
-      if (location.search) history.replaceState(null, '', location.pathname);
+      const params = new URLSearchParams(location.search);
+      const inv = params.get('invite');
+      if (inv) rememberInvite(inv);
+      if (params.has('tab') || params.has('invite')) {
+        params.delete('tab');
+        params.delete('invite');
+        const rest = params.toString();
+        history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+      }
     }, 0);
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type === 'open' && typeof e.data.url === 'string') go(e.data.url);
@@ -98,16 +111,42 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[mode].vars['--mm-bg']);
   }, [mode]);
 
+  /** Signed in → decide which screen comes next. */
   const enter = useCallback(async (uid: string) => {
-    const profile = await loadProfile(uid);
-    if (!profile) return 'This login isn’t linked to the app yet.';
+    const profile = await loadMe(uid);
+    if (!profile) return 'This account isn’t set up yet. Try again in a moment.';
     setUserId(uid);
+    setMe(profile);
+    if (!profile.username || !profile.side) {
+      setMode('neutral');
+      setPhase('profile');
+      return null;
+    }
     setMode(profile.side);
+    const token = pendingInvite();
+    if (token) {
+      const p = await previewInvite(token);
+      if (p && p.username !== profile.username) {
+        setInvite({ token, ...p });
+        setPhase('invite');
+        return null;
+      }
+      forgetInvite();
+    }
     setPhase(profile.onboarded ? 'app' : 'journey');
     return null;
   }, []);
 
+  const toWelcome = useCallback(async () => {
+    const token = pendingInvite();
+    const p = token ? await previewInvite(token) : null;
+    setInvite(p && token ? { token, ...p } : null);
+    setMode('neutral');
+    setPhase('welcome');
+  }, []);
+
   const onLoaded = useCallback(async () => {
+    if (!isLive) return setPhase('greet');
     if (supabase) {
       const { data } = await supabase.auth.getSession();
       if (data.session) {
@@ -115,60 +154,73 @@ export default function App() {
         if (!err) return;
       }
     }
-    setPhase('greet');
-  }, [enter]);
+    await toWelcome();
+  }, [enter, toWelcome]);
 
-  const pick = async (m: Mode) => {
+  // demo only: pick a side and look around with sample data
+  const pick = (m: Mode) => {
     setMode(m);
-    if (!isLive || m === 'neutral') return setPhase('journey');
-    const status = await authApi(`status?side=${m}`);
-    setPhase(status.pinSet === false ? 'setup' : 'login');
+    setPhase('journey');
   };
 
-  const signIn = async (pin: string) => {
-    if (!supabase || mode === 'neutral') return 'Not connected';
-    const { data, error } = await supabase.auth.signInWithPassword({ email: LOGIN_EMAIL[mode], password: pin });
-    if (error || !data.user) return 'Hmm, that’s not it. Try again?';
-    return enter(data.user.id);
+  const finishSession = async (session: Parameters<typeof applySession>[0]) => {
+    const e = await applySession(session);
+    if (e) return e;
+    const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
+    return data.user ? enter(data.user.id) : 'Couldn’t open your account';
   };
 
-  // First time: choose your own PIN → see your recovery code → you're in.
-  const setupPin = async (pin: string) => {
-    const res = await authApi('claim', { side: mode, pin });
-    if (res.error || !res.recoveryCode) return res.error ?? 'Couldn’t save that PIN';
-    setPendingPin(pin);
-    setRecoveryCode(res.recoveryCode);
+  const signIn = async (username: string, pin: string) => {
+    const r = await accountApi('login', { username, pin });
+    if (r.error) return r.error;
+    return finishSession(r.session ?? null);
+  };
+
+  const create = async (d: ProfileDraft & { pin: string }) => {
+    const r = await accountApi('signup', d);
+    if (r.error || !r.recoveryCode) return r.error ?? 'Couldn’t create your account';
+    setCodeSide(d.side);
+    setAfterCodeSession(r.session ?? null);
+    setRecoveryCode(r.recoveryCode);
     setPhase('code');
     return null;
   };
 
-  const recover = async (code: string, pin: string) => {
-    const res = await authApi('recover', { side: mode, code, pin });
-    if (res.error || !res.recoveryCode) return res.error ?? 'Couldn’t reset the PIN';
-    setPendingPin(pin);
-    setRecoveryCode(res.recoveryCode);
-    setPhase('code');
-    return null;
-  };
-
-  const ownerReset = async (token: string, pin: string) => {
-    const res = await authApi('reset', { side: mode, token, pin });
-    if (res.error || !res.recoveryCode) return res.error ?? 'Couldn’t reset the PIN';
-    setPendingPin(pin);
-    setRecoveryCode(res.recoveryCode);
+  const recover = async (path: 'recover' | 'reset', username: string, code: string, pin: string) => {
+    const r = await accountApi(path, path === 'recover' ? { username, code, pin } : { username, token: code, pin });
+    if (r.error || !r.recoveryCode) return r.error ?? 'Couldn’t reset the PIN';
+    setCodeSide(r.side ?? 'her');
+    setAfterCodeSession(r.session ?? null);
+    setRecoveryCode(r.recoveryCode);
     setPhase('code');
     return null;
   };
 
   const afterCode = async () => {
-    const pin = pendingPin;
-    setPendingPin(null);
+    const s = afterCodeSession;
+    setAfterCodeSession(null);
     setRecoveryCode(null);
-    const err = pin ? await signIn(pin) : 'missing';
+    const err = await finishSession(s);
     if (err) setPhase('login');
   };
 
+  const saveProfile = async (d: ProfileDraft) => {
+    if (!supabase || !userId) return 'Not connected';
+    const { error } = await supabase.from('profiles').update({ display_name: d.name, username: d.username, side: d.side }).eq('id', userId);
+    if (error) return /duplicate|unique/i.test(error.message) ? 'That @username was just taken — pick another' : 'Couldn’t save. Try again?';
+    const err = await enter(userId);
+    return err;
+  };
+
   const finishJourney = async () => {
+    if (!isLive || !supabase) return setPhase('app');
+    const { data: partner } = await supabase.rpc('my_companion');
+    if (partner) return startApp('together'); // joined through an invite
+    setPhase('start');
+  };
+
+  const startApp = async (goTo: Tab) => {
+    setTab(goTo);
     setPhase('app');
     if (supabase && userId) await supabase.from('profiles').update({ onboarded: true }).eq('id', userId);
   };
@@ -177,9 +229,9 @@ export default function App() {
     setAccount(false);
     await supabase?.auth.signOut();
     setUserId(null);
-    setMode('neutral');
+    setMe(null);
     setTab('today');
-    setPhase('greet');
+    await toWelcome();
   };
 
   const user = mode === 'neutral' ? null : mode;
@@ -212,50 +264,70 @@ export default function App() {
         <AnimatePresence mode="wait">
           {phase === 'loading' && <LoadingScreen key="loading" onDone={onLoaded} />}
           {phase === 'greet' && <GreetScreen key="greet" onPick={pick} />}
-          {phase === 'login' && user && (
-            <LoginScreen
+          {phase === 'welcome' && (
+            <WelcomeScreen key="welcome" invite={invite} onGoogle={signInWithGoogle} onLogin={() => setPhase('login')} onCreate={() => setPhase('create')} />
+          )}
+          {phase === 'login' && (
+            <UsernameLoginScreen
               key="login"
-              mode={user}
               onSignIn={signIn}
-              onForgot={() => setPhase('forgot')}
-              onBack={() => {
-                setMode('neutral');
-                setPhase('greet');
+              onForgot={(u) => {
+                setForgotFor(u);
+                setPhase('forgot');
               }}
+              onBack={() => void toWelcome()}
             />
           )}
-          {phase === 'setup' && user && (
-            <SetupPinScreen
-              key="setup"
+          {phase === 'create' && <CreateAccountScreen key="create" onCreate={create} onSidePreview={setMode} onBack={() => void toWelcome()} />}
+          {phase === 'forgot' && (
+            <ForgotScreen
+              key="forgot"
+              initialUsername={forgotFor}
+              onRecover={(u, c, p) => recover('recover', u, c, p)}
+              onOwnerReset={(u, c, p) => recover('reset', u, c, p)}
+              onBack={() => setPhase('login')}
+            />
+          )}
+          {phase === 'code' && recoveryCode && <RecoveryCodeScreen key="code" mode={codeSide} code={recoveryCode} onDone={() => void afterCode()} />}
+          {phase === 'profile' && me && <ProfileSetupScreen key="profile" initialName={me.display_name} onSave={saveProfile} onSidePreview={setMode} />}
+          {phase === 'invite' && user && invite && (
+            <AcceptInviteScreen
+              key="invite"
               mode={user}
-              onSave={setupPin}
-              onBack={() => {
-                setMode('neutral');
-                setPhase('greet');
+              from={invite}
+              onAccept={async () => {
+                const e = await acceptInvite(invite.token);
+                if (e) return e;
+                forgetInvite();
+                setInvite(null);
+                setTab('together');
+                setPhase(me?.onboarded ? 'app' : 'journey');
+                return null;
+              }}
+              onSkip={() => {
+                forgetInvite();
+                setInvite(null);
+                setPhase(me?.onboarded ? 'app' : 'journey');
               }}
             />
           )}
-          {phase === 'code' && user && recoveryCode && (
-            <RecoveryCodeScreen key="code" mode={user} code={recoveryCode} onDone={() => void afterCode()} />
+          {phase === 'start' && user && (
+            <ChooseStartScreen key="start" mode={user} name={me?.display_name ?? ''} onSolo={() => void startApp('today')} onInvite={() => void startApp('together')} />
           )}
-          {phase === 'forgot' && user && (
-            <ForgotPinScreen key="forgot" mode={user} onRecover={recover} onBack={() => setPhase('login')} onLostCode={() => setPhase('reset')} />
-          )}
-          {phase === 'reset' && user && <OwnerResetScreen key="reset" mode={user} onReset={ownerReset} onBack={() => setPhase('forgot')} />}
           {phase === 'journey' && user && (
             <motion.div key="journey" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <JourneyScreen mode={user} onDone={() => void finishJourney()} />
             </motion.div>
           )}
           {phase === 'app' && user && (
-            <CoupleProvider key={`${user}-${userId ?? 'demo'}`} side={user} userId={userId}>
-              <GoalsProvider key={`g-${user}-${userId ?? 'demo'}`} side={user} userId={userId}>
+            <CoupleProvider key={`${user}-${userId ?? 'demo'}-${comp.companion?.id ?? 'solo'}`} side={user} userId={userId}>
+              <GoalsProvider key={`g-${user}-${userId ?? 'demo'}-${comp.companion?.id ?? 'solo'}`} side={user} userId={userId}>
               <motion.div key="app" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                 {/* top bar */}
                 <div className="flex items-center justify-between px-5 pt-[max(14px,env(safe-area-inset-top))]">
                   {isLive ? (
                     <button onClick={() => setAccount(true)} className="mm-glass rounded-full px-3 py-1.5 text-xs font-bold text-[var(--mm-soft)]">
-                      ⚙︎ {theme.user}
+                      ⚙︎ {me?.display_name ?? theme.user}
                     </button>
                   ) : (
                     <button
@@ -295,18 +367,26 @@ export default function App() {
                     {tab === 'focus' && <Focus mode={user} />}
                     {tab === 'games' && <GamesScreen mode={user} userId={userId} onBack={() => setTab('today')} />}
                     {tab === 'progress' && <Progress mode={user} userId={userId} onBack={() => setTab('today')} />}
-                    {tab === 'together' && <Together mode={user} userId={userId} />}
+                    {tab === 'together' && (
+                      <Together
+                        mode={user}
+                        userId={userId}
+                        solo={isLive && comp.ready && !comp.companion}
+                        companionSlot={isLive ? <CompanionCard mode={user} myName={me?.display_name ?? ''} comp={comp} /> : undefined}
+                      />
+                    )}
                     {tab === 'momo' && <Comfort mode={user} rhythm={shownRhythm} setRhythm={setRhythm} userId={userId} reason={liveRhythm?.reason} />}
                   </motion.div>
                 </AnimatePresence>
 
                 <AccessPrompt mode={user} />
                 {userId && <NudgeBanner mode={user} userId={userId} />}
+                {isLive && userId && <IncomingPrompt mode={user} comp={comp} />}
                 <BottomNav tab={tab} setTab={setTab} buddy={theme.companion} />
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
                 <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />
                 {isLive && (
-                  <AccountSheet mode={user} userId={userId} push={push} events={securityEvents} open={account} onOpenChange={setAccount} onChangePin={savePin} onSignOut={() => void signOut()} />
+                  <AccountSheet mode={user} userId={userId} me={me} push={push} events={securityEvents} open={account} onOpenChange={setAccount} onChangePin={savePin} onSignOut={() => void signOut()} />
                 )}
               </motion.div>
               </GoalsProvider>

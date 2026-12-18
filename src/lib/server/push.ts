@@ -82,3 +82,15 @@ export async function underDailyLimit(sb: SupabaseClient, from: string, limit = 
   const { count } = await sb.from('push_log').select('id', { count: 'exact', head: true }).eq('from_user', from).gte('created_at', since);
   return (count ?? 0) < limit;
 }
+
+/** The person's active companion (or null), looked up with the service role. */
+export async function companionOf(sb: SupabaseClient, userId: string): Promise<{ id: string; pair: string } | null> {
+  const { data } = await sb
+    .from('companionships')
+    .select('id, user_a, user_b')
+    .eq('status', 'active')
+    .or(`user_a.eq.${userId},user_b.eq.${userId}`)
+    .maybeSingle();
+  if (!data) return null;
+  return { id: data.user_a === userId ? data.user_b : data.user_a, pair: data.id };
+}

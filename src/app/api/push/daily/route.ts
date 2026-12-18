@@ -97,7 +97,32 @@ export async function GET(request: Request) {
   const today = istToday();
   const yesterday = addDays(today, -1);
   const isSunday = new Date(`${today}T12:00:00Z`).getUTCDay() === 0;
-  const { data: people } = await sb.from('profiles').select('id, side, display_name, created_at');
+  // companion requests about to expire (day 6 of 7): one gentle reminder to the receiver
+  if (slot === 'evening') {
+    const { data: due } = await sb
+      .from('companion_requests')
+      .select('id, from_user, to_user')
+      .eq('kind', 'direct')
+      .eq('status', 'pending')
+      .eq('reminded', false)
+      .not('to_user', 'is', null)
+      .lt('expires_at', new Date(Date.now() + 30 * 3_600_000).toISOString())
+      .gt('expires_at', new Date().toISOString());
+    for (const r of due ?? []) {
+      const { data: from } = await sb.from('profiles').select('display_name').eq('id', r.from_user).maybeSingle();
+      await notify(sb, {
+        from: r.from_user,
+        to: r.to_user as string,
+        kind: 'companion_reminder',
+        ref: r.id,
+        setting: 'sharing',
+        message: { title: `⏳ ${from?.display_name ?? 'Someone'}’s request expires tomorrow`, body: 'Open tiny steps to accept or decline', url: '/?tab=together' },
+      });
+      await sb.from('companion_requests').update({ reminded: true }).eq('id', r.id);
+    }
+  }
+
+  const { data: people } = await sb.from('profiles').select('id, side, display_name, created_at').not('username', 'is', null);
   const { data: settings } = await sb.from('notify_settings').select('user_id, daily');
   const out: Record<string, unknown> = { slot };
 

@@ -23,7 +23,7 @@ const LEVEL_NAME = ['', 'light', 'personal', 'deeper'];
 
 /* ───────────────────────── shared question ───────────────────────── */
 
-export function QuestionCard({ mode, userId }: { mode: Side; userId: string | null }) {
+export function QuestionCard({ mode, userId, solo = false }: { mode: Side; userId: string | null; solo?: boolean }) {
   const t = THEMES[mode];
   const q = useQuestion(userId);
   const [draft, setDraft] = useState('');
@@ -40,7 +40,7 @@ export function QuestionCard({ mode, userId }: { mode: Side; userId: string | nu
   }
   if (!q.question) return null;
 
-  const partnerDone = q.live ? q.partnerAnswered : demoPartner;
+  const partnerDone = solo ? true : q.live ? q.partnerAnswered : demoPartner;
   const both = Boolean(q.mine) && partnerDone;
   const deeperAsked = q.levels.me > q.question.level;
   const partnerWantsDeeper = q.levels.partner > q.question.level && !deeperAsked;
@@ -55,7 +55,7 @@ export function QuestionCard({ mode, userId }: { mode: Side; userId: string | nu
   return (
     <Card>
       <div className="flex items-center justify-between">
-        <Label>Question · {LEVEL_NAME[q.question.level]}</Label>
+        <Label>{solo ? 'Journal prompt' : `Question · ${LEVEL_NAME[q.question.level]}`}</Label>
         <span className="mm-chip">every 2–3 days</span>
       </div>
       <p className="mt-3 text-lg font-bold leading-snug">{q.question.text}</p>
@@ -73,21 +73,23 @@ export function QuestionCard({ mode, userId }: { mode: Side; userId: string | nu
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1 text-xs font-semibold text-[var(--mm-soft)]">
               <HugeiconsIcon icon={LockIcon} size={14} />
-              {partnerDone ? `${t.partner} answered · hidden till you do` : `${t.partner} hasn’t answered yet`}
+              {solo ? 'Only you see this' : partnerDone ? `${t.partner} answered · hidden till you do` : `${t.partner} hasn’t answered yet`}
             </span>
             <button
               onClick={() => void submit()}
               disabled={!draft.trim() || saving}
               className="shrink-0 rounded-full bg-[var(--mm-primary)] px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
             >
-              {saving ? '…' : partnerDone ? 'Reveal' : 'Save'}
+              {saving ? '…' : partnerDone && !solo ? 'Reveal' : 'Save'}
             </button>
           </div>
         </div>
       ) : (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 flex flex-col gap-2">
           <div className="self-end whitespace-pre-wrap rounded-2xl rounded-br-md bg-[var(--mm-primary)] px-3 py-2 text-sm text-white">{q.mine}</div>
-          {both ? (
+          {solo ? (
+            <div className="self-start text-xs font-semibold text-[var(--mm-soft)]">Saved privately · a new prompt in a couple of days</div>
+          ) : both ? (
             <div className="self-start whitespace-pre-wrap rounded-2xl rounded-bl-md px-3 py-2 text-sm text-white" style={{ background: partnerColor[mode] }}>
               {q.live ? q.theirs : `(${t.partner}’s real answer shows here)`}
             </div>
@@ -99,7 +101,7 @@ export function QuestionCard({ mode, userId }: { mode: Side; userId: string | nu
         </motion.div>
       )}
 
-      {q.live && q.question.level < 3 && (
+      {q.live && !solo && q.question.level < 3 && (
         <div className="mt-4 flex items-center justify-between border-t border-[var(--mm-line)] pt-3">
           <span className="text-xs font-semibold text-[var(--mm-soft)]">
             {deeperAsked

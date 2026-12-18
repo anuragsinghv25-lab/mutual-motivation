@@ -2,7 +2,7 @@
 // happened (in the database, by this person) before notifying the other person,
 // so nobody can send made-up notifications. Never includes private text.
 import { caller, fail, json } from '@/lib/server/coach';
-import { notify, underDailyLimit } from '@/lib/server/push';
+import { notify, underDailyLimit, companionOf } from '@/lib/server/push';
 
 const RECENT = () => new Date(Date.now() - 10 * 60_000).toISOString();
 
@@ -15,9 +15,58 @@ export async function POST(request: Request) {
   const id = typeof body.id === 'string' && /^[0-9a-f-]{36}$/i.test(body.id) ? body.id : null;
   if (!(await underDailyLimit(sb, user.id))) return json({ sent: 0, skipped: 'daily limit' });
 
-  const { data: partner } = await sb.from('profiles').select('id, display_name').neq('id', user.id).maybeSingle();
-  if (!partner) return json({ sent: 0, skipped: 'no partner yet' });
   const me = user.display_name;
+
+  // ── companion requests: answers never reveal whether a person exists ──
+  if (kind === 'companion_request') {
+    if (id) {
+      const { data: r } = await sb.from('companion_requests').select('id, to_user').eq('id', id).eq('from_user', user.id).eq('status', 'pending').gte('created_at', RECENT()).maybeSingle();
+      if (r?.to_user) {
+        await notify(sb, {
+          from: user.id,
+          to: r.to_user,
+          kind: 'companion_request',
+          ref: r.id,
+          setting: 'sharing',
+          force: true,
+          message: { title: `🤝 ${me} wants to be your companion`, body: 'Open tiny steps to accept or decline', url: '/?tab=together' },
+        });
+      }
+    }
+    return json({ ok: true });
+  }
+  if (kind === 'companion_accepted') {
+    const c = await companionOf(sb, user.id);
+    if (!c) return json({ ok: true });
+    await notify(sb, {
+      from: user.id,
+      to: c.id,
+      kind: 'companion_accepted',
+      ref: c.pair,
+      setting: 'sharing',
+      force: true,
+      message: { title: `🎉 ${me} is now your companion`, body: 'Share progress, questions, letters and games — together', url: '/?tab=together' },
+    });
+    return json({ ok: true });
+  }
+  if (kind === 'companion_ended') {
+    const { data: c } = await sb.from('companionships').select('id, user_a, user_b').eq('status', 'ended').eq('ended_by', user.id).gte('ended_at', RECENT()).order('ended_at', { ascending: false }).limit(1).maybeSingle();
+    if (c) {
+      await notify(sb, {
+        from: user.id,
+        to: c.user_a === user.id ? c.user_b : c.user_a,
+        kind: 'companion_ended',
+        ref: c.id,
+        setting: 'sharing',
+        message: { title: 'Companionship ended', body: `Your companionship with ${me} has ended. Your own progress is all still here.` },
+      });
+    }
+    return json({ ok: true });
+  }
+
+  const c = await companionOf(sb, user.id);
+  const { data: partner } = c ? await sb.from('profiles').select('id, display_name').eq('id', c.id).maybeSingle() : { data: null };
+  if (!partner) return json({ sent: 0, skipped: 'no companion' });
   const send = (k: string, ref: string, setting: 'nudges' | 'sharing' | 'questions' | 'letters' | 'games', title: string, text: string, url = '/') =>
     notify(sb, { from: user.id, to: partner.id, kind: k, ref, setting, message: { title, body: text, url } });
 

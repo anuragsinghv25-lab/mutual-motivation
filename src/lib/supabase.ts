@@ -18,11 +18,12 @@ export const supabase: SupabaseClient | null =
 
 export const isLive = supabase !== null;
 
-/** The two agreed logins. No real email is used anywhere. */
-export const LOGIN_EMAIL = {
-  her: process.env.NEXT_PUBLIC_HER_EMAIL || 'neha@example.com',
-  him: process.env.NEXT_PUBLIC_HIS_EMAIL || 'anurag@example.com',
-} as const;
+/** Google sign-in: comes back to this same page, signed in. */
+export async function signInWithGoogle() {
+  if (!supabase) return 'Not connected';
+  const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+  return error ? 'Google sign-in isn’t switched on yet — use @username + PIN for now.' : null;
+}
 
 /** Today's date in India, as YYYY-MM-DD. */
 export function istDay(offsetDays = 0): string {

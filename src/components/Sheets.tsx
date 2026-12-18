@@ -1,5 +1,8 @@
 'use client';
 
+import { supabase } from '@/lib/supabase';
+import type { Me } from '@/lib/account';
+
 import { NotifySettingsPanel } from './Notifications';
 import type { usePush } from '@/lib/push';
 
@@ -150,9 +153,31 @@ export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode
 }
 
 /** You: change PIN, sign out. */
+function FindByEmail({ me }: { me: Me }) {
+  const [on, setOn] = useState(me.find_by_email);
+  return (
+    <label className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--mm-primary-soft)] px-4 py-3 text-sm">
+      <span>
+        <span className="block font-bold">Let people find me by email</span>
+        <span className="block text-[11px] text-[var(--mm-soft)]">{me.email} · exact match only, never shown to anyone</span>
+      </span>
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={async (e) => {
+          setOn(e.target.checked);
+          await supabase?.from('profiles').update({ find_by_email: e.target.checked }).eq('id', me.id);
+        }}
+        className="h-5 w-5 accent-[var(--mm-primary)]"
+      />
+    </label>
+  );
+}
+
 export function AccountSheet({
   mode,
   userId,
+  me,
   push,
   events,
   open,
@@ -162,6 +187,7 @@ export function AccountSheet({
 }: {
   mode: Exclude<Mode, 'neutral'>;
   userId: string | null;
+  me: Me | null;
   push: ReturnType<typeof usePush>;
   events: SecurityEvent[];
   open: boolean;
@@ -180,9 +206,14 @@ export function AccountSheet({
       <div className="mm-root flex max-h-[78vh] flex-col gap-3 overflow-y-auto px-1 pb-4" style={{ background: 'transparent' }}>
         {view === 'menu' && (
           <>
-            <div className="text-xl font-extrabold">{THEMES[mode].user}</div>
+            <div>
+              <div className="text-xl font-extrabold">{me?.display_name ?? THEMES[mode].user}</div>
+              {me?.username && <div className="text-sm font-semibold text-[var(--mm-soft)]">@{me.username} · share this so friends can add you</div>}
+            </div>
+            {me?.email && <FindByEmail me={me} />}
             <button onClick={() => setView('pin')} className="h-14 rounded-2xl bg-[var(--mm-primary-soft)] text-left px-4 font-bold text-[var(--mm-primary-ink)]">
-              🔑 Change my PIN
+              🔑 Set or change my PIN
+              <span className="block text-[11px] font-semibold text-[var(--mm-soft)]">Sign in with @{me?.username ?? 'username'} + PIN (handy on the Home Screen app)</span>
             </button>
             <button onClick={onSignOut} className="h-14 rounded-2xl bg-[var(--mm-primary-soft)] text-left px-4 font-bold text-[var(--mm-primary-ink)]">
               👋 Sign out

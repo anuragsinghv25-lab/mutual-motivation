@@ -14,7 +14,18 @@ import { GoalCard } from './Goals';
 import { useWhys } from '@/lib/why';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 
-export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutral'>; userId: string | null }) {
+export default function Together({
+  mode,
+  userId,
+  companionSlot,
+  solo = false,
+}: {
+  mode: Exclude<Mode, 'neutral'>;
+  userId: string | null;
+  /** live mode: your companion, or how to invite one */
+  companionSlot?: React.ReactNode;
+  solo?: boolean;
+}) {
   const t = THEMES[mode];
   const data = useCouple();
   const goals = useGoals();
@@ -35,7 +46,10 @@ export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutra
     <div className="flex flex-col gap-4">
       <div className="pt-2 text-[34px] font-extrabold leading-none tracking-tight">Together</div>
 
+      {companionSlot}
+
       {/* Access */}
+      {!solo && (
       <Card>
         {data.canSee ? (
           <div className="flex items-center gap-3">
@@ -51,6 +65,7 @@ export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutra
           <LockedPartner mode={mode} />
         )}
       </Card>
+      )}
 
       <AnimatePresence initial={false}>
         {tracking && (
@@ -144,7 +159,7 @@ export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutra
         )}
       </AnimatePresence>
 
-      <QuestionCard mode={mode} userId={userId} />
+      <QuestionCard mode={mode} userId={userId} solo={solo} />
 
       {/* Wins */}
       <Card>
@@ -180,7 +195,7 @@ export default function Together({ mode, userId }: { mode: Exclude<Mode, 'neutra
         </ul>
       </Card>
 
-      <LettersCard mode={mode} userId={userId} />
+      {!solo && <LettersCard mode={mode} userId={userId} />}
     </div>
   );
 }

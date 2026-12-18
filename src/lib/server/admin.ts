@@ -4,11 +4,6 @@ import { createClient } from '@supabase/supabase-js';
 
 export type Side = 'her' | 'him';
 
-export const EMAIL: Record<Side, string> = {
-  her: process.env.NEXT_PUBLIC_HER_EMAIL || 'neha@example.com',
-  him: process.env.NEXT_PUBLIC_HIS_EMAIL || 'anurag@example.com',
-};
-
 /** Accepts a pasted URL with extra bits (trailing slash, /rest/v1, spaces) and keeps only the origin. */
 export function cleanUrl(v?: string) {
   if (!v) return undefined;
@@ -61,19 +56,19 @@ type Admin = NonNullable<ReturnType<typeof admin>>;
 const MAX_FAILURES = 5;
 const WINDOW_MS = 15 * 60_000;
 
-/** Returns true if this side is locked out for this kind of code right now. */
-export async function isLocked(sb: Admin, side: Side, kind: string) {
-  const { data } = await sb.from('auth_throttle').select('failures, window_start').eq('side', side).eq('kind', kind).maybeSingle();
+/** Lock-out is per username (or per IP-less key) and per kind of code. */
+export async function isLocked(sb: Admin, key: string, kind: string) {
+  const { data } = await sb.from('pin_throttle').select('failures, window_start').eq('key', key).eq('kind', kind).maybeSingle();
   if (!data) return false;
   const fresh = Date.now() - Date.parse(data.window_start) < WINDOW_MS;
   return fresh && data.failures >= MAX_FAILURES;
 }
 
-export async function recordFailure(sb: Admin, side: Side, kind: string) {
-  const { data } = await sb.from('auth_throttle').select('failures, window_start').eq('side', side).eq('kind', kind).maybeSingle();
+export async function recordFailure(sb: Admin, key: string, kind: string) {
+  const { data } = await sb.from('pin_throttle').select('failures, window_start').eq('key', key).eq('kind', kind).maybeSingle();
   const fresh = data && Date.now() - Date.parse(data.window_start) < WINDOW_MS;
-  await sb.from('auth_throttle').upsert({
-    side,
+  await sb.from('pin_throttle').upsert({
+    key,
     kind,
     failures: fresh ? data.failures + 1 : 1,
     window_start: fresh ? data.window_start : new Date().toISOString(),
@@ -81,12 +76,35 @@ export async function recordFailure(sb: Admin, side: Side, kind: string) {
   await new Promise((r) => setTimeout(r, 800)); // slow down guessing
 }
 
-export async function clearFailures(sb: Admin, side: Side, kind: string) {
-  await sb.from('auth_throttle').delete().eq('side', side).eq('kind', kind);
+export async function clearFailures(sb: Admin, key: string, kind: string) {
+  await sb.from('pin_throttle').delete().eq('key', key).eq('kind', kind);
 }
 
-export async function logEvent(sb: Admin, side: Side, kind: 'pin_set' | 'pin_recovered' | 'pin_owner_reset') {
-  await sb.from('security_events').insert({ side, kind });
+export async function logEvent(sb: Admin, userId: string, kind: 'pin_set' | 'pin_recovered' | 'pin_owner_reset') {
+  await sb.from('security_events').insert({ user_id: userId, kind });
 }
 
 export const LOCKED_MESSAGE = 'Too many tries. Please wait 15 minutes and try again.';
+
+/** "@Anurag " → "anurag" */
+export const cleanUsername = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/^@/, '').toLowerCase() : '');
+export const isUsername = (v: string) => /^[a-z0-9._]{3,20}$/.test(v);
+
+/** Finds an account by @username, with the email its password login uses. */
+export async function findAccount(sb: Admin, username: string) {
+  const { data: p } = await sb.from('profiles').select('id, side, display_name, pin_set').ilike('username', username).maybeSingle();
+  if (!p) return null;
+  const { data } = await sb.auth.admin.getUserById(p.id);
+  return data.user ? { ...p, email: data.user.email ?? '' } : null;
+}
+
+/** Signs in with email + PIN on the server and hands the session to the browser. */
+export async function passwordSession(email: string, pin: string) {
+  const url = cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !key) return null;
+  const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await client.auth.signInWithPassword({ email, password: pin });
+  if (error || !data.session) return null;
+  return { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+}

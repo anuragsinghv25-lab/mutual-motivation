@@ -37,8 +37,12 @@ export const questionSchema = {
   required: ['question'],
 };
 
-export function questionPrompt(level: 1 | 2 | 3, recent: string[]) {
-  return `Write ONE question for two people in a long-distance, early-stage connection who use a small app to stay disciplined and motivate each other. Both will answer it separately and see each other's answer afterwards.
+export function questionPrompt(level: 1 | 2 | 3, recent: string[], solo = false) {
+  return `${
+    solo
+      ? 'Write ONE short journal prompt for a person who uses a small app to stay disciplined and motivated. Only they will read their answer.'
+      : "Write ONE question for two companions who use a small app to stay disciplined and motivate each other. Both will answer it separately and see each other's answer afterwards."
+  }
 Depth: ${LEVELS[level]}
 Rules: under 18 words, warm, curious, easy to answer in a sentence or two, no yes/no questions, no romance pressure, no labels ("couple", "relationship"), not about their app.
 Do not repeat or closely resemble these recent questions:

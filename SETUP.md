@@ -177,3 +177,29 @@ Run `supabase/migrations/0008_release8_why.sql` in the SQL Editor (safe to run t
 - **Poster:** top of Goals. Tap to flip to your if-then plans. 📱 Wallpaper makes a lock-screen image (Share → Save Image → set as wallpaper). Weekly "still an 8/10?" check-in.
 - **Reminders:** with a why, the ~8 pm nudge is written by Gemini in your own words and names what's open this week (it can also come on days you showed up if 2+ goal steps are piling up). The ~10 pm one quotes one of your own if-then plans.
 - **Wins:** finished tasks, goal steps and 25+ min focus sessions. Tap 🤍 on the other person's win to cheer — they get a notification and see "💗 cheered".
+
+---
+
+# Release 9: accounts & companions
+
+## 1. Run the SQL (right after the deploy finishes)
+Supabase → SQL Editor → paste and run `supabase/migrations/0009_release9_companions.sql` (safe to run twice).
+It keeps all of Anurag's and Neha's data and:
+- gives them usernames **@anurag** and **@neha**,
+- sets their account emails to their Gmail addresses (so "Continue with Google" opens the same account),
+- makes them each other's companion.
+Check `/api/health`: `companionsTables: "ok"`, `activePairs: 1`.
+
+## 2. Turn on "Continue with Google" (free, ~10 minutes)
+1. Google Cloud Console → APIs & Services → **OAuth consent screen**: External, app name "tiny steps", your email. Publish it (or add testers).
+2. **Credentials → Create credentials → OAuth client ID → Web application**.
+   Authorized redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
+3. Supabase → **Authentication → Sign In / Providers → Google**: paste the Client ID and Client secret, enable.
+4. Supabase → **Authentication → URL Configuration**: Site URL `https://damn-motivation.vercel.app` (later `https://app.inscapio.in`), and add both to Redirect URLs.
+Until this is done, the Google button shows a friendly message and @username + PIN works.
+
+## How people join
+- **New person:** you tap Together → *Invite on WhatsApp* → they open the link → sign up (Google or @username + PIN) → *Accept*.
+- **Already on the app:** Together → type their exact email or @username → *Send*. They get a notification and a prompt next time they open the app.
+- Declines are never announced; requests expire after 7 days; *Block* stops future requests. Either person can end a companionship; sharing stops at once and everyone keeps their own data.
+- Lost PIN AND recovery code: in the SQL Editor run `select public.issue_reset_for('username');` and give the person the code (works once, 30 minutes).

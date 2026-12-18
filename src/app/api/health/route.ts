@@ -33,6 +33,13 @@ export async function GET(request: Request) {
   out.pushTables = push.error ? 'missing — run 0005_release5_notifications.sql' : 'ok';
   out.pushDevices = push.count ?? 0;
   out.pushKeys = Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+  const games = await sb.from('game_scores').select('id', { head: true });
+  out.gamesTables = games.error ? 'missing — run 0007_release7_games.sql' : 'ok';
+  const why = await sb.from('goal_whys').select('goal_id', { head: true });
+  out.whyTables = why.error ? 'missing — run 0008_release8_why.sql' : 'ok';
+  const pairs = await sb.from('companionships').select('id', { count: 'exact', head: true }).eq('status', 'active');
+  out.companionsTables = pairs.error ? 'missing — run 0009_release9_companions.sql' : 'ok';
+  out.activePairs = pairs.count ?? 0;
   out.geminiKey = Boolean(process.env.GEMINI_API_KEY);
 
   const users = await sb.auth.admin.listUsers({ page: 1, perPage: 10 });
