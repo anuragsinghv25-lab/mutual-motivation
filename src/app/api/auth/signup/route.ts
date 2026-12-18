@@ -1,5 +1,6 @@
 // New account with @username + PIN (no email needed). Returns a private recovery code once.
 import { randomUUID } from 'node:crypto';
+import { hasRoom } from '@/lib/server/limits';
 import { admin, bad, cleanUsername, isPin, isUsername, newRecoveryCode, hashCode, logEvent, passwordSession } from '@/lib/server/admin';
 
 export async function POST(request: Request) {
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
   const sb = admin();
   if (!sb) return bad('Server not configured', 500);
 
+  if (!(await hasRoom(sb))) return bad('The beta is full right now (30 people). Ask the person who invited you to check back soon 💛', 403);
   const { data: taken } = await sb.from('profiles').select('id').ilike('username', username).maybeSingle();
   if (taken) return bad('That @username is taken — try another', 409);
 

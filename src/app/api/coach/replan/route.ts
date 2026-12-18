@@ -1,4 +1,5 @@
 // "Something changed": shows how the plan would change. Nothing is saved until accepted (see /commit).
+import { aiQuota } from '@/lib/server/limits';
 import {
   caller, replanPrompt, replanSchema, COACH_SYSTEM, normalisePlan, samplePlan, istToday, addDays, weeksBetween, fail, json, type ReplanDraft,
 } from '@/lib/server/coach';
@@ -10,6 +11,8 @@ export const maxDuration = 120;
 export async function POST(request: Request) {
   const who = await caller(request);
   if ('error' in who) return fail(who.error!, 401);
+  const limited = await aiQuota(who.sb, who.user.id);
+  if (limited) return fail(limited, 429);
   const { sb, user } = who;
   const body = await request.json().catch(() => ({}));
   const change = typeof body.change === 'string' ? body.change.trim().slice(0, 500) : '';

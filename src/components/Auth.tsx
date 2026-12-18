@@ -92,6 +92,9 @@ export function WelcomeScreen({
         <button onClick={onLogin} className="mt-1 text-sm font-bold text-[var(--mm-soft)]">
           I have an account · <span className="underline underline-offset-4">Sign in with @username</span>
         </button>
+        <a href="/privacy" className="mt-2 text-center text-xs font-semibold text-[var(--mm-soft)] underline underline-offset-4">
+          Beta · up to 30 people · Privacy
+        </a>
       </div>
     </Screen>
   );

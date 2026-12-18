@@ -13,7 +13,7 @@
 | **R8 · Find your why** ✅ | Why chat, poster + wallpaper, why-based reminders, real wins + cheers | small SQL | – |
 | **R9 · Accounts & companions** ✅ | Google or @username + PIN sign-up, WhatsApp invite links, add by exact email/@username, accept/decline/block, in-app prompt + notifications, end companionship, solo mode basics (journal prompts), pick Mimi or Momo | big SQL | – |
 | **R10 · Solo mode + getting started** ✅ | Momo/Mimi as a full companion for solo users, first-run tour for new users | – | – |
-| **R11 · Beta launch** | Landing page + link preview, privacy page, delete account, per-person AI limits, invite-only codes, in-app feedback | – | – |
+| **R11 · Beta launch** ✅ | Landing page + link preview, privacy page, delete account, per-person AI limits, invite-only codes, in-app feedback | – | – |
 | **Later** | Offline support, final UI pass | – | – |
 
 ## Gemini setup (at R2)

@@ -83,13 +83,24 @@ export function CheckInSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode,
   );
 }
 
-const FAVS = ['Momo & Mimi', 'Colours', 'Tracking', 'Focus timer', 'Questions', 'Hug button', 'Journey'];
+const FAVS = ['Momo & Mimi', 'Goals + AI plan', 'Find your why', 'Focus timer', 'Progress', 'Brain games', 'Questions', 'Letters', 'Notifications', 'Companion'];
 
 /** Prototype review: she rates it and sends the answers on WhatsApp. */
 export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode, 'neutral'>; open: boolean; onOpenChange: (v: boolean) => void }) {
   const [feel, setFeel] = useState<number | null>(null);
   const [favs, setFavs] = useState<string[]>([]);
   const [change, setChange] = useState('');
+  const [sent, setSent] = useState(false);
+
+  const save = async () => {
+    if (!supabase) return send();
+    const { error } = await supabase.from('feedback').insert({ feeling: feel, liked: favs, message: change.trim().slice(0, 2000) || null, screen: 'review' });
+    if (error) return send();
+    setSent(true);
+    setFeel(null);
+    setFavs([]);
+    setChange('');
+  };
 
   const send = () => {
     const msg = [
@@ -105,8 +116,8 @@ export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode
     <BottomSheet isOpen={open} onOpenChange={onOpenChange} label="Review" height="hug">
       <div className="mm-root flex flex-col gap-5 px-1 pb-4" style={{ background: 'transparent' }}>
         <div>
-          <div className="text-xl font-extrabold">How does it feel?</div>
-          <div className="text-sm text-[var(--mm-soft)]">This is a first look — be honest!</div>
+          <div className="text-xl font-extrabold">{sent ? 'Thank you! 💛' : 'How does it feel?'}</div>
+          <div className="text-sm text-[var(--mm-soft)]">{sent ? 'Got it. Every note makes the app better.' : 'It’s a beta — be honest, bugs included!'}</div>
         </div>
         <div className="flex justify-between">
           {ENERGY.map((e, k) => (
@@ -141,11 +152,14 @@ export function FeedbackSheet({ mode, open, onOpenChange }: { mode: Exclude<Mode
           value={change}
           onChange={(e) => setChange(e.target.value)}
           rows={2}
-          placeholder="Anything you'd change?"
+          placeholder="What’s broken, confusing, or missing?"
           className="resize-none rounded-2xl bg-[var(--mm-primary-soft)] px-4 py-3 text-[15px] outline-none placeholder:text-[var(--mm-soft)]"
         />
-        <button onClick={send} className="h-14 rounded-full bg-[#25D366] text-lg font-bold text-white">
-          Send on WhatsApp
+        <button onClick={() => void save()} disabled={feel === null && !change.trim() && favs.length === 0} className="h-14 rounded-full bg-[var(--mm-primary)] text-lg font-bold text-white disabled:opacity-40">
+          Send feedback
+        </button>
+        <button onClick={send} className="text-sm font-bold text-[var(--mm-soft)] underline underline-offset-4">
+          Or send it on WhatsApp
         </button>
       </div>
     </BottomSheet>
@@ -174,6 +188,52 @@ function FindByEmail({ me }: { me: Me }) {
   );
 }
 
+function DeleteAccount({ username, onBack, onDeleted }: { username: string; onBack: () => void; onDeleted: () => void }) {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const ok = typed.trim().replace(/^@/, '').toLowerCase() === username.toLowerCase();
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="text-xl font-extrabold">Delete your account?</div>
+      <p className="text-sm text-[var(--mm-soft)]">
+        This removes your login and everything you added: goals, focus sessions, answers, letters, scores and your why. Your companion goes back to solo. It can’t be undone.
+      </p>
+      <input
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        placeholder={`Type @${username} to confirm`}
+        autoCapitalize="none"
+        autoCorrect="off"
+        className="h-12 rounded-2xl bg-[var(--mm-primary-soft)] px-4 text-sm font-semibold outline-none"
+      />
+      {err && <p className="text-sm font-semibold text-[var(--mm-primary-ink)]">{err}</p>}
+      <button
+        disabled={!ok || busy}
+        onClick={async () => {
+          setBusy(true);
+          const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+          const res = await fetch('/api/account/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ confirm: typed }),
+          }).catch(() => null);
+          const body = res ? await res.json().catch(() => ({})) : { error: 'No connection' };
+          setBusy(false);
+          if (!res?.ok) return setErr(body.error ?? 'Couldn’t delete. Try again?');
+          onDeleted();
+        }}
+        className="h-12 rounded-full bg-red-600 text-sm font-bold text-white disabled:opacity-40"
+      >
+        {busy ? 'Deleting…' : 'Delete everything'}
+      </button>
+      <button onClick={onBack} className="text-sm font-bold text-[var(--mm-soft)]">
+        Keep my account
+      </button>
+    </div>
+  );
+}
+
 export function AccountSheet({
   mode,
   userId,
@@ -195,7 +255,7 @@ export function AccountSheet({
   onChangePin: (pin: string) => Promise<string | null>;
   onSignOut: () => void;
 }) {
-  const [view, setView] = useState<'menu' | 'pin' | 'done'>('menu');
+  const [view, setView] = useState<'menu' | 'pin' | 'done' | 'delete'>('menu');
   const close = (v: boolean) => {
     onOpenChange(v);
     if (!v) setTimeout(() => setView('menu'), 300);
@@ -223,6 +283,16 @@ export function AccountSheet({
                 <NotifySettingsPanel mode={mode} userId={userId} push={push} />
               </div>
             )}
+            <div className="mt-2 flex items-center justify-between text-xs font-bold text-[var(--mm-soft)]">
+              <a href="/privacy" className="underline underline-offset-4">
+                Privacy
+              </a>
+              {me?.username && (
+                <button onClick={() => setView('delete')} className="underline underline-offset-4">
+                  Delete my account
+                </button>
+              )}
+            </div>
             {events.length > 0 && (
               <div className="mt-2">
                 <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--mm-soft)]">PIN activity · only you see this</div>
@@ -248,6 +318,7 @@ export function AccountSheet({
             }}
           />
         )}
+        {view === 'delete' && me?.username && <DeleteAccount username={me.username} onBack={() => setView('menu')} onDeleted={onSignOut} />}
         {view === 'done' && (
           <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="py-8 text-center">
             <div className="text-5xl">🔐</div>

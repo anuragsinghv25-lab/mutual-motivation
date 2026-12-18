@@ -1,4 +1,5 @@
 // Builds a plan preview (nothing is saved until the person accepts it).
+import { aiQuota } from '@/lib/server/limits';
 import {
   caller, planPrompt, planSchema, COACH_SYSTEM, normalisePlan, samplePlan, istToday, addDays, weeksBetween, fail, json, type PlanDraft,
 } from '@/lib/server/coach';
@@ -10,6 +11,8 @@ export const maxDuration = 120;
 export async function POST(request: Request) {
   const who = await caller(request);
   if ('error' in who) return fail(who.error!, 401);
+  const limited = await aiQuota(who.sb, who.user.id);
+  if (limited) return fail(limited, 429);
   const body = await request.json().catch(() => ({}));
   const goal = typeof body.goal === 'string' ? body.goal.trim() : '';
   const answers = Array.isArray(body.answers) ? body.answers.filter((a: { question?: string; answer?: string }) => a?.question && a?.answer).slice(0, 10) : [];

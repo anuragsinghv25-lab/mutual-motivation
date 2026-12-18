@@ -1,4 +1,5 @@
 // Setup check: says which parts are wired up. Reveals no keys or personal data.
+import { MAX_USERS } from '@/lib/server/limits';
 import { admin, cleanUrl } from '@/lib/server/admin';
 import { askJson, hasGemini, recentErrors, type AskMeta } from '@/lib/server/gemini';
 import { planPrompt, planSchema, COACH_SYSTEM, normalisePlan, type PlanDraft } from '@/lib/server/coach';
@@ -40,6 +41,11 @@ export async function GET(request: Request) {
   const pairs = await sb.from('companionships').select('id', { count: 'exact', head: true }).eq('status', 'active');
   out.companionsTables = pairs.error ? 'missing — run 0009_release9_companions.sql' : 'ok';
   out.activePairs = pairs.count ?? 0;
+  const usage = await sb.from('ai_usage').select('calls').eq('day', new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+  out.betaTables = usage.error ? 'missing — run 0010_release11_beta.sql' : 'ok';
+  out.aiCallsToday = (usage.data ?? []).reduce((a, r) => a + (r.calls as number), 0);
+  const people = await sb.from('profiles').select('id', { count: 'exact', head: true }).not('username', 'is', null);
+  out.people = `${people.count ?? 0} / ${MAX_USERS}`;
   out.geminiKey = Boolean(process.env.GEMINI_API_KEY);
 
   const users = await sb.auth.admin.listUsers({ page: 1, perPage: 10 });

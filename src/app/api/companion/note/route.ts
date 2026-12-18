@@ -1,6 +1,7 @@
 // A short, personal note from Momo / Mimi for how you seem lately.
 // Uses only: the rhythm state, your goal's "why", and how many steps you finished recently.
 // Never sends feelings check-ins or private notes to the AI.
+import { aiQuota } from '@/lib/server/limits';
 import { caller, fail, json, istToday, addDays } from '@/lib/server/coach';
 import { askJson, hasGemini } from '@/lib/server/gemini';
 
@@ -11,6 +12,8 @@ const STATES = ['thriving', 'steady', 'slipping', 'struggling', 'comeback'] as c
 export async function POST(request: Request) {
   const who = await caller(request);
   if ('error' in who) return fail(who.error!, 401);
+  const limited = await aiQuota(who.sb, who.user.id);
+  if (limited) return fail(limited, 429);
   const { sb, user } = who;
   const body = await request.json().catch(() => ({}));
   const state = STATES.includes(body.state) ? (body.state as (typeof STATES)[number]) : 'steady';

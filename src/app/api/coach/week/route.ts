@@ -1,5 +1,6 @@
 // Plans this week's daily tasks for a goal, adjusted to how last week went.
 // Called automatically when a week starts that has no tasks yet.
+import { aiQuota } from '@/lib/server/limits';
 import { caller, weekPrompt, weekGuidance, weekTasksSchema, COACH_SYSTEM, istToday, addDays, fail, json, type PlanTask } from '@/lib/server/coach';
 import { askJson, hasGemini } from '@/lib/server/gemini';
 
@@ -9,6 +10,8 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   const who = await caller(request);
   if ('error' in who) return fail(who.error!, 401);
+  const limited = await aiQuota(who.sb, who.user.id);
+  if (limited) return fail(limited, 429);
   const { sb, user } = who;
   const { goalId } = await request.json().catch(() => ({}));
   const today = istToday();

@@ -1,4 +1,5 @@
 import { caller, fail, json } from '@/lib/server/coach';
+import { aiQuota } from '@/lib/server/limits';
 import { askJson, hasGemini } from '@/lib/server/gemini';
 import { WHY_SYSTEM, summaryPrompt, summarySchema, type WhyAnswer } from '@/lib/server/why';
 
@@ -17,6 +18,8 @@ interface Summary {
 export async function POST(request: Request) {
   const who = await caller(request);
   if ('error' in who) return fail(who.error!, 401);
+  const limited = await aiQuota(who.sb, who.user.id);
+  if (limited) return fail(limited, 429);
   const body = await request.json().catch(() => ({}));
   const { data: goal } = await who.sb.from('goals').select('id, title').eq('id', String(body.goalId ?? '')).eq('user_id', who.user.id).maybeSingle();
   if (!goal) return fail('Goal not found', 404);

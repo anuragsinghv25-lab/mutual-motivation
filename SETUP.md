@@ -203,3 +203,15 @@ Until this is done, the Google button shows a friendly message and @username + P
 - **Already on the app:** Together → type their exact email or @username → *Send*. They get a notification and a prompt next time they open the app.
 - Declines are never announced; requests expire after 7 days; *Block* stops future requests. Either person can end a companionship; sharing stops at once and everyone keeps their own data.
 - Lost PIN AND recovery code: in the SQL Editor run `select public.issue_reset_for('username');` and give the person the code (works once, 30 minutes).
+
+---
+
+# Release 11: beta (30 people)
+
+Run `supabase/migrations/0010_release11_beta.sql` in the SQL Editor (safe to run twice).
+
+- **30-person cap:** new sign-ups stop at 30 accounts ("The beta is full"). Change with the Vercel env var `MAX_USERS`.
+- **AI limits:** 120 AI calls per person per day (a goal plan or the why chat uses ~5–10), and 2,500 for the whole app per day as a safety net. Change with `AI_PER_PERSON_PER_DAY` / `AI_WHOLE_APP_PER_DAY`. `/api/health` shows `aiCallsToday` and `people`.
+- **Feedback:** the Review button saves to the `feedback` table — read it in Supabase → Table Editor → feedback.
+- **Privacy page:** `/privacy`. **Delete my account:** tap your name → Delete my account (type your @username).
+- **Link preview:** WhatsApp shows the Momo & Mimi card (`/og.jpg`) for the app link and invite links.

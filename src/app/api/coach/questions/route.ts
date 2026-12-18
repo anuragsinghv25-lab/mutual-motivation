@@ -1,6 +1,7 @@
 // Momo's questions.
 // Round 1: the playbook's standard questions for this kind of goal (+ up to 3 goal-specific extras).
 // Round 2: 2–4 follow-ups that dig into the gaps the first answers revealed.
+import { aiQuota } from '@/lib/server/limits';
 import { caller, classifyPrompt, followupPrompt, extraQuestionsSchema, questionsSchema, COACH_SYSTEM, fail, json, type CoachQuestion } from '@/lib/server/coach';
 import { playbookFor, guessType } from '@/lib/server/playbooks';
 import { askJson, hasGemini } from '@/lib/server/gemini';
@@ -13,6 +14,8 @@ const tidy = (qs: CoachQuestion[]) =>
 export async function POST(request: Request) {
   const who = await caller(request);
   if ('error' in who) return fail(who.error!, 401);
+  const limited = await aiQuota(who.sb, who.user.id);
+  if (limited) return fail(limited, 429);
   const body = await request.json().catch(() => ({}));
   const goal = typeof body.goal === 'string' ? body.goal.trim().slice(0, 300) : '';
   if (goal.length < 3) return fail('Write your goal first');
