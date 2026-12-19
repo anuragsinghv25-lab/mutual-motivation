@@ -215,3 +215,6 @@ Run `supabase/migrations/0010_release11_beta.sql` in the SQL Editor (safe to run
 - **Feedback:** the Review button saves to the `feedback` table — read it in Supabase → Table Editor → feedback.
 - **Privacy page:** `/privacy`. **Delete my account:** tap your name → Delete my account (type your @username).
 - **Link preview:** WhatsApp shows the Momo & Mimi card (`/og.jpg`) for the app link and invite links.
+
+## Waitlist
+Run `supabase/migrations/0011_waitlist.sql`. When 30 accounts exist, "Create account" opens a waitlist form (name, optional email, optional goal) and shows "You're on the waitlist 💛". Read it in Supabase → Table Editor → waitlist. To let people in, raise `MAX_USERS` in Vercel and message them (emails come later).

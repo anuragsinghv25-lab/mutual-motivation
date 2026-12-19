@@ -527,3 +527,65 @@ export function ChooseStartScreen({ mode, name, onSolo, onInvite }: { mode: Side
     </Screen>
   );
 }
+
+/* ───────────────────────── waitlist (beta full) ───────────────────────── */
+
+export function WaitlistScreen({ onBack }: { onBack: () => void }) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [goal, setGoal] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  const join = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch('/api/waitlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, email, goal }) });
+      const body = await res.json();
+      if (!res.ok) setErr(body.error ?? 'Couldn’t save. Try again?');
+      else setDone(true);
+    } catch {
+      setErr('No connection. Try again?');
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Screen>
+      <Mascot mode="neutral" mood="sleepy" size={110} />
+      <div className="mt-3 text-center text-2xl font-extrabold">The beta is full right now</div>
+      <p className="mt-1 text-center text-sm text-[var(--mm-soft)]">We’re keeping it small (30 people) so it stays fast and personal. Save your spot and you’ll be first in when it opens.</p>
+      <div className="mt-5 flex w-full flex-col gap-3">
+        <Field value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} placeholder="Your name" autoFocus />
+        <Field value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (optional)" type="email" autoCapitalize="none" autoCorrect="off" />
+        <Field value={goal} onChange={(e) => setGoal(e.target.value.slice(0, 300))} placeholder="Your goal? e.g. switch jobs (optional)" />
+        {err && <p className="text-center text-sm font-semibold text-[var(--mm-primary-ink)]">{err}</p>}
+        <Big disabled={!name.trim() || busy} onClick={() => void join()}>
+          {busy ? 'Saving…' : 'Join the waitlist'}
+        </Big>
+      </div>
+      <button onClick={onBack} className="mt-5 text-xs font-bold text-[var(--mm-soft)]">
+        ← Back
+      </button>
+
+      {done && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6">
+          <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} className="mm-card w-full max-w-sm p-6 text-center">
+            <div className="flex justify-center">
+              <Mascot mode="neutral" mood="cheer" size={120} />
+            </div>
+            <div className="mt-3 text-2xl font-extrabold">You’re on the waitlist 💛</div>
+            <p className="mt-2 text-sm text-[var(--mm-soft)]">
+              Thanks, {name.trim().split(' ')[0]}! We’ll let you in as soon as a spot opens{email.trim() ? ' — keep an eye on your email' : ''}.
+            </p>
+            <button onClick={onBack} className="mt-5 h-12 w-full rounded-full bg-[var(--mm-ink)] text-sm font-bold text-[var(--mm-bg)]">
+              Done
+            </button>
+          </motion.div>
+        </motion.div>
+      )}
+    </Screen>
+  );
+}

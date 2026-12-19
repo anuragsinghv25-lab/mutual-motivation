@@ -25,7 +25,7 @@ import GamesScreen from './screens/Games';
 import { usePush } from '@/lib/push';
 import { SoloContext } from '@/lib/solo';
 import { supabase, isLive } from '@/lib/supabase';
-import { WelcomeScreen, UsernameLoginScreen, CreateAccountScreen, ProfileSetupScreen, ForgotScreen, AcceptInviteScreen, ChooseStartScreen, type ProfileDraft } from './Auth';
+import { WaitlistScreen, WelcomeScreen, UsernameLoginScreen, CreateAccountScreen, ProfileSetupScreen, ForgotScreen, AcceptInviteScreen, ChooseStartScreen, type ProfileDraft } from './Auth';
 import { CompanionCard, IncomingPrompt } from './Companions';
 import { authApi as accountApi, applySession, loadMe, pendingInvite, rememberInvite, forgetInvite, previewInvite, acceptInvite, useCompanions, applyNames, type Me } from '@/lib/account';
 import { CoupleProvider, type Side } from '@/lib/store';
@@ -36,6 +36,7 @@ type Phase =
   | 'welcome'
   | 'login'
   | 'create'
+  | 'waitlist'
   | 'forgot'
   | 'code'
   | 'profile'
@@ -180,6 +181,11 @@ export default function App() {
 
   const create = async (d: ProfileDraft & { pin: string }) => {
     const r = await accountApi('signup', d);
+    if (r.error && /beta is full/i.test(r.error)) {
+      setMode('neutral');
+      setPhase('waitlist');
+      return null;
+    }
     if (r.error || !r.recoveryCode) return r.error ?? 'Couldn’t create your account';
     setCodeSide(d.side);
     setAfterCodeSession(r.session ?? null);
@@ -267,7 +273,18 @@ export default function App() {
           {phase === 'loading' && <LoadingScreen key="loading" onDone={onLoaded} />}
           {phase === 'greet' && <GreetScreen key="greet" onPick={pick} />}
           {phase === 'welcome' && (
-            <WelcomeScreen key="welcome" invite={invite} onLogin={() => setPhase('login')} onCreate={() => setPhase('create')} />
+            <WelcomeScreen
+              key="welcome"
+              invite={invite}
+              onLogin={() => setPhase('login')}
+              onCreate={async () => {
+                const full = await fetch('/api/beta')
+                  .then((r) => r.json())
+                  .then((b) => Boolean(b.full))
+                  .catch(() => false);
+                setPhase(full ? 'waitlist' : 'create');
+              }}
+            />
           )}
           {phase === 'login' && (
             <UsernameLoginScreen
@@ -280,6 +297,7 @@ export default function App() {
               onBack={() => void toWelcome()}
             />
           )}
+          {phase === 'waitlist' && <WaitlistScreen key="waitlist" onBack={() => void toWelcome()} />}
           {phase === 'create' && <CreateAccountScreen key="create" onCreate={create} onSidePreview={setMode} onBack={() => void toWelcome()} />}
           {phase === 'forgot' && (
             <ForgotScreen

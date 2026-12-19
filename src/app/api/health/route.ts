@@ -46,6 +46,8 @@ export async function GET(request: Request) {
   out.aiCallsToday = (usage.data ?? []).reduce((a, r) => a + (r.calls as number), 0);
   const people = await sb.from('profiles').select('id', { count: 'exact', head: true }).not('username', 'is', null);
   out.people = `${people.count ?? 0} / ${MAX_USERS}`;
+  const wait = await sb.from('waitlist').select('id', { count: 'exact', head: true });
+  out.waitlist = wait.error ? 'missing — run 0011_waitlist.sql' : (wait.count ?? 0);
   out.geminiKey = Boolean(process.env.GEMINI_API_KEY);
 
   const users = await sb.auth.admin.listUsers({ page: 1, perPage: 10 });
