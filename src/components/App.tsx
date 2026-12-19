@@ -359,7 +359,7 @@ export default function App() {
                       className="mm-glass rounded-full px-3 py-1.5 text-xs font-bold text-[var(--mm-soft)]"
                       title="Demo only: peek at the other side"
                     >
-                      {mode === 'her' ? '👀 Anurag’s side' : '👀 Neha’s side'}
+                      👀 Other side
                     </button>
                   )}
                   <button onClick={() => setReview(true)} className="rounded-full bg-[var(--mm-ink)] px-3 py-1.5 text-xs font-bold text-[var(--mm-bg)]">
