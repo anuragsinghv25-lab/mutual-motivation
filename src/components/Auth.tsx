@@ -118,6 +118,17 @@ export function UsernameLoginScreen({
   const [shake, setShake] = useState(0);
   const u = cleanUsername(username);
 
+  /** Only go to the PIN step for an @username that really exists. */
+  const checkName = async () => {
+    if (!usernameOk(u) || busy) return;
+    setBusy(true);
+    setErr(null);
+    const free = await usernameAvailable(u);
+    setBusy(false);
+    if (free) return setErr(`No account called @${u}. Check the spelling, or create one.`);
+    setStep('pin');
+  };
+
   return (
     <Screen>
       <Mascot mode="neutral" mood={err ? 'sleepy' : 'happy'} size={120} />
@@ -125,11 +136,25 @@ export function UsernameLoginScreen({
         <>
           <div className="mt-3 text-xl font-extrabold">Welcome back 👋</div>
           <div className="mt-5 w-full">
-            <Field prefix="@" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+            <Field
+              prefix="@"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setErr(null);
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && void checkName()}
+              placeholder="username"
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
           </div>
-          <div className="mt-4 w-full">
-            <Big onClick={() => usernameOk(u) && setStep('pin')} disabled={!usernameOk(u)}>
-              Next
+          <div className="mt-2 min-h-5 text-center text-sm font-semibold text-[var(--mm-primary-ink)]">{err}</div>
+          <div className="mt-2 w-full">
+            <Big onClick={() => void checkName()} disabled={!usernameOk(u) || busy}>
+              {busy ? 'Checking…' : 'Next'}
             </Big>
           </div>
         </>
@@ -157,7 +182,13 @@ export function UsernameLoginScreen({
             <button onClick={() => onForgot(u)} className="text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
               Forgot PIN?
             </button>
-            <button onClick={() => setStep('name')} className="text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4">
+            <button
+              onClick={() => {
+                setErr(null);
+                setStep('name');
+              }}
+              className="text-xs font-medium text-[var(--mm-soft)] underline underline-offset-4"
+            >
               Not @{u}?
             </button>
           </div>
