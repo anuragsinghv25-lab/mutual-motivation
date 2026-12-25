@@ -43,7 +43,8 @@ export interface CoupleData {
     toggleTask: (id: string, done: boolean) => Promise<void>;
     removeTask: (id: string) => Promise<void>;
     saveCheckin: (c: { energy: number; line: string; isPrivate: boolean }) => Promise<void>;
-    requestAccess: () => Promise<void>;
+    /** Returns an error message, or null when the request was sent. */
+    requestAccess: () => Promise<string | null>;
     cancelRequest: () => Promise<void>;
     respondAccess: (id: string, allow: boolean) => Promise<void>;
     revokeAccess: () => Promise<void>;
@@ -150,7 +151,7 @@ function useDemo(side: Side): CoupleData {
         if (incoming) {
           setIncoming(null);
           setSharedUntil(in24h());
-          return;
+          return null;
         }
         setPending(true);
         // Demo: they accept after a moment.
@@ -158,6 +159,7 @@ function useDemo(side: Side): CoupleData {
           setPending(false);
           setSharedUntil(in24h());
         }, 2500);
+        return null;
       },
       cancelRequest: async () => setPending(false),
       respondAccess: async (_id, allow) => {
@@ -343,9 +345,11 @@ function useLive(side: Side, userId: string): CoupleData {
         );
       },
       requestAccess: async () => {
-        await sb.rpc('request_access');
+        const { error } = await sb.rpc('request_access');
+        if (error) return /companion/i.test(error.message) ? 'Choose a companion first to share progress.' : 'Couldn’t send that — please try again.';
         pushEvent('share');
         await load();
+        return null;
       },
       cancelRequest: async () => {
         await sb.rpc('cancel_request');

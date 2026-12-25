@@ -7,6 +7,8 @@ import Mascot from './Mascot';
 import { useCouple } from '@/lib/store';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
 import { timeAgo } from '@/lib/supabase';
+import { useState } from 'react';
+import { useSolo, useChooser } from '@/lib/solo';
 
 export function untilLabel(iso: string) {
   const d = new Date(iso);
@@ -62,31 +64,58 @@ export function AccessPrompt({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
 /** Shown instead of the other person's progress when you're not sharing. */
 export function LockedPartner({ mode, compact = false }: { mode: Exclude<Mode, 'neutral'>; compact?: boolean }) {
   const { access, actions } = useCouple();
+  const solo = useSolo();
+  const chooser = useChooser();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const t = THEMES[mode];
+
+  const share = async () => {
+    setBusy(true);
+    setErr(null);
+    const e = await actions.requestAccess();
+    setBusy(false);
+    if (e) setErr(e);
+  };
+
+  const sub = solo
+    ? chooser.waitingFor
+      ? `Waiting for ${chooser.waitingFor} to accept your companion request`
+      : 'Choose a companion to share with'
+    : access.myRequestPending
+      ? `Waiting for ${t.partner} to accept`
+      : `Share with ${t.partner} for 24 hours`;
+
   return (
-    <div className={`flex items-center gap-3 ${compact ? '' : 'py-1'}`}>
-      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-white" style={{ background: partnerColor[mode] }}>
-        <HugeiconsIcon icon={LockIcon} size={20} />
-      </div>
-      <div className="flex-1">
-        <div className="font-extrabold">Not sharing right now</div>
-        <div className="text-xs font-semibold text-[var(--mm-soft)]">
-          {access.myRequestPending ? `Waiting for ${t.partner} to accept` : `Share with ${t.partner} for 24 hours`}
+    <div className={compact ? '' : 'py-1'}>
+      <div className="flex items-center gap-3">
+        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-white" style={{ background: partnerColor[mode] }}>
+          <HugeiconsIcon icon={LockIcon} size={20} />
         </div>
+        <div className="flex-1">
+          <div className="font-extrabold">{solo ? 'No companion yet' : 'Not sharing right now'}</div>
+          <div className="text-xs font-semibold text-[var(--mm-soft)]">{sub}</div>
+        </div>
+        {solo ? (
+          <motion.button whileTap={{ scale: 0.94 }} onClick={chooser.open} className="rounded-full bg-[var(--mm-primary)] px-4 py-2 text-sm font-bold text-white">
+            {chooser.waitingFor ? 'View' : 'Choose companion'}
+          </motion.button>
+        ) : access.myRequestPending ? (
+          <button onClick={() => void actions.cancelRequest()} className="text-xs font-bold text-[var(--mm-soft)] underline underline-offset-4">
+            Cancel
+          </button>
+        ) : (
+          <motion.button
+            whileTap={{ scale: 0.94 }}
+            disabled={busy}
+            onClick={() => void share()}
+            className="rounded-full bg-[var(--mm-primary)] px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
+          >
+            {busy ? 'Sending…' : 'Share progress'}
+          </motion.button>
+        )}
       </div>
-      {access.myRequestPending ? (
-        <button onClick={() => void actions.cancelRequest()} className="text-xs font-bold text-[var(--mm-soft)] underline underline-offset-4">
-          Cancel
-        </button>
-      ) : (
-        <motion.button
-          whileTap={{ scale: 0.94 }}
-          onClick={() => void actions.requestAccess()}
-          className="rounded-full bg-[var(--mm-primary)] px-4 py-2 text-sm font-bold text-white"
-        >
-          Share progress
-        </motion.button>
-      )}
+      {err && <p className="mt-2 text-xs font-semibold text-[var(--mm-primary-ink)]">{err}</p>}
     </div>
   );
 }

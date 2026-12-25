@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import Mascot from './Mascot';
 import { Card, Label } from './ui';
-import { inviteUrl, whatsappInvite, type useCompanions, type Side } from '@/lib/account';
+import { BottomSheet } from '@astryxdesign/core/BottomSheet';
+import { inviteUrl, whatsappInvite, cleanUsername, usernameOk, usernameAvailable, type useCompanions, type Side } from '@/lib/account';
 
 type Comp = ReturnType<typeof useCompanions>;
 
@@ -256,5 +257,111 @@ export function IncomingPrompt({ mode, comp }: { mode: Side; comp: Comp }) {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** "Choose your companion" — opened from Share progress when you don't have one yet. */
+export function ChooseCompanionSheet({ myName, comp, open, onOpenChange }: { myName: string; comp: Comp; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const u = cleanUsername(name);
+  const out = comp.outgoing && comp.outgoing.state === 'waiting' ? comp.outgoing : null;
+
+  const close = (v: boolean) => {
+    onOpenChange(v);
+    if (!v) {
+      setErr(null);
+      setSentTo(null);
+      setName('');
+    }
+  };
+
+  const send = async () => {
+    if (!usernameOk(u) || busy) return;
+    setBusy(true);
+    setErr(null);
+    if (await usernameAvailable(u)) {
+      setBusy(false);
+      return setErr(`No account called @${u}. Check the spelling, or invite them on WhatsApp.`);
+    }
+    const e = await comp.send(`@${u}`);
+    setBusy(false);
+    if (e) return setErr(e);
+    setSentTo(u);
+  };
+
+  const whatsapp = async () => {
+    setBusy(true);
+    const r = await comp.createLink();
+    setBusy(false);
+    if (r.error || !r.token) return setErr(r.error ?? 'Couldn’t make a link');
+    window.open(whatsappInvite(myName, inviteUrl(r.token)), '_blank');
+  };
+
+  return (
+    <BottomSheet isOpen={open} onOpenChange={close} label="Choose your companion" height="hug">
+      <div className="mm-root flex flex-col gap-4 px-1 pb-4" style={{ background: 'transparent' }}>
+        {sentTo ? (
+          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="py-6 text-center">
+            <div className="text-5xl">🤝</div>
+            <div className="mt-3 text-xl font-extrabold">Request sent to @{sentTo}</div>
+            <p className="mt-1 text-sm text-[var(--mm-soft)]">They’ll get a notification to accept or decline. Once they accept, tap <b>Share progress</b> and they’ll be asked to share for 24 hours.</p>
+            <button onClick={() => close(false)} className="mt-5 h-12 w-full rounded-full bg-[var(--mm-ink)] text-sm font-bold text-[var(--mm-bg)]">
+              Done
+            </button>
+          </motion.div>
+        ) : out ? (
+          <div className="py-2">
+            <div className="text-xl font-extrabold">Waiting for {out.target}</div>
+            <p className="mt-1 text-sm text-[var(--mm-soft)]">Your companion request is still open. Once they accept, you can share progress. You can only have one request open at a time.</p>
+            <div className="mt-4 flex gap-2">
+              <button onClick={() => void comp.cancel()} className="h-12 flex-1 rounded-full bg-[var(--mm-primary-soft)] text-sm font-bold text-[var(--mm-primary-ink)]">
+                Cancel request
+              </button>
+              <button onClick={() => close(false)} className="h-12 flex-1 rounded-full bg-[var(--mm-ink)] text-sm font-bold text-[var(--mm-bg)]">
+                OK
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div>
+              <div className="text-xl font-extrabold">First, choose a companion</div>
+              <p className="mt-1 text-sm text-[var(--mm-soft)]">You can share progress with your companion. Type their @username — they’ll get a request to accept or decline.</p>
+            </div>
+            <div className="flex h-12 items-center rounded-full bg-[var(--mm-primary-soft)] px-4">
+              <span className="font-bold text-[var(--mm-soft)]">@</span>
+              <input
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setErr(null);
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && void send()}
+                placeholder="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className="h-full flex-1 bg-transparent pl-1 text-base font-semibold outline-none placeholder:text-[var(--mm-soft)]"
+              />
+            </div>
+            {err && <p className="-mt-2 text-center text-sm font-semibold text-[var(--mm-primary-ink)]">{err}</p>}
+            <button
+              onClick={() => void send()}
+              disabled={!usernameOk(u) || busy}
+              className="h-12 rounded-full bg-[var(--mm-ink)] text-sm font-bold text-[var(--mm-bg)] disabled:opacity-40"
+            >
+              {busy ? 'Sending…' : 'Send companion request'}
+            </button>
+            <div className="text-center text-[11px] font-bold uppercase tracking-[0.15em] text-[var(--mm-soft)]">not on tiny steps yet?</div>
+            <button onClick={() => void whatsapp()} disabled={busy} className="h-12 rounded-full bg-[#25D366] text-sm font-bold text-white disabled:opacity-50">
+              Invite on WhatsApp
+            </button>
+          </>
+        )}
+      </div>
+    </BottomSheet>
   );
 }

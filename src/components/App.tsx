@@ -24,10 +24,10 @@ import Progress from './screens/Progress';
 import { GettingStarted } from './GettingStarted';
 import GamesScreen from './screens/Games';
 import { usePush } from '@/lib/push';
-import { SoloContext } from '@/lib/solo';
+import { SoloContext, ChooserContext } from '@/lib/solo';
 import { supabase, isLive } from '@/lib/supabase';
 import { WaitlistScreen, WelcomeScreen, UsernameLoginScreen, CreateAccountScreen, ProfileSetupScreen, ForgotScreen, AcceptInviteScreen, ChooseStartScreen, type ProfileDraft } from './Auth';
-import { CompanionCard, IncomingPrompt } from './Companions';
+import { CompanionCard, IncomingPrompt, ChooseCompanionSheet } from './Companions';
 import { authApi as accountApi, applySession, loadMe, pendingInvite, rememberInvite, forgetInvite, previewInvite, acceptInvite, useCompanions, applyNames, type Me } from '@/lib/account';
 import { CoupleProvider, type Side } from '@/lib/store';
 
@@ -76,6 +76,7 @@ export default function App() {
   const shownRhythm: Rhythm = liveRhythm?.state ?? rhythm;
   const push = usePush(isLive && inApp && Boolean(userId));
   const comp = useCompanions(isLive && inApp ? userId : null);
+  const [chooseOpen, setChooseOpen] = useState(false);
   if (isLive && me) applyNames(me.display_name, comp.companion?.display_name ?? null);
 
   // Links: ?tab=… (from notifications) and ?invite=… (from /join/<token>)
@@ -342,6 +343,7 @@ export default function App() {
           )}
           {phase === 'app' && user && (
             <SoloContext.Provider value={isLive && comp.ready && !comp.companion}>
+            <ChooserContext.Provider value={{ open: () => setChooseOpen(true), waitingFor: comp.outgoing?.state === 'waiting' && comp.outgoing.kind === 'direct' ? comp.outgoing.target : null }}>
             <CoupleProvider key={`${user}-${userId ?? 'demo'}-${comp.companion?.id ?? 'solo'}`} side={user} userId={userId}>
               <GoalsProvider key={`g-${user}-${userId ?? 'demo'}-${comp.companion?.id ?? 'solo'}`} side={user} userId={userId}>
               <motion.div key="app" className="flex flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -414,6 +416,7 @@ export default function App() {
                 <AccessPrompt mode={user} />
                 {userId && <NudgeBanner mode={user} userId={userId} />}
                 {isLive && userId && <IncomingPrompt mode={user} comp={comp} />}
+                {isLive && <ChooseCompanionSheet myName={me?.display_name ?? ''} comp={comp} open={chooseOpen} onOpenChange={setChooseOpen} />}
                 <FocusRunner tab={tab} onOpen={() => setTab('focus')} />
                 <BottomNav tab={tab} setTab={setTab} buddy={theme.companion} />
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
@@ -424,6 +427,7 @@ export default function App() {
               </motion.div>
               </GoalsProvider>
             </CoupleProvider>
+            </ChooserContext.Provider>
             </SoloContext.Provider>
           )}
         </AnimatePresence>
