@@ -7,6 +7,7 @@ import { LoadingScreen, GreetScreen, JourneyScreen, RecoveryCodeScreen } from '.
 import BottomNav, { type Tab } from './BottomNav';
 import Today from './screens/Today';
 import Focus from './screens/Focus';
+import FocusRunner from './FocusRunner';
 import Together from './screens/Together';
 import Comfort from './screens/Comfort';
 import Goals from './screens/Goals';
@@ -413,6 +414,7 @@ export default function App() {
                 <AccessPrompt mode={user} />
                 {userId && <NudgeBanner mode={user} userId={userId} />}
                 {isLive && userId && <IncomingPrompt mode={user} comp={comp} />}
+                <FocusRunner tab={tab} onOpen={() => setTab('focus')} />
                 <BottomNav tab={tab} setTab={setTab} buddy={theme.companion} />
                 <CheckInSheet mode={user} open={checkIn} onOpenChange={setCheckIn} />
                 <FeedbackSheet mode={user} open={review} onOpenChange={setReview} />

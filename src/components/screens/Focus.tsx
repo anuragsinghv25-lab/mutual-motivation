@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import Mascot from '../Mascot';
 import HoldButton from '../bits/HoldButton';
@@ -9,6 +9,14 @@ import { Card, Label, Avatar } from '../ui';
 import { useCouple } from '@/lib/store';
 import { LockedPartner } from '../Access';
 import { THEMES, partnerColor, type Mode } from '@/lib/theme';
+import { useFocusTimer, setFocusTimer } from '@/lib/focusTimer';
+
+/** First timer: ask once for notification permission so we can say when it ends. */
+async function askToNotify() {
+  try {
+    if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+  } catch {}
+}
 
 const LENGTHS = [15, 25, 45];
 
@@ -16,45 +24,39 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
   const t = THEMES[mode];
   const data = useCouple();
   const studying = data.partnerStudying;
-  const [len, setLen] = useState(25);
-  const [endsAt, setEndsAt] = useState<number | null>(null); // null = not running
+  const timer = useFocusTimer(); // lives outside this screen, so switching tabs never resets it
+  const [pickedLen, setLen] = useState(25);
+  const [pickedTogether, setTogether] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [together, setTogether] = useState(false);
-  const running = endsAt !== null;
-  const left = running ? Math.max(0, Math.round((endsAt - now) / 1000)) : len * 60;
+  const running = timer !== null;
+  const len = timer?.len ?? pickedLen;
+  const together = timer?.together ?? pickedTogether;
+  const endsAt = timer?.endsAt ?? null;
+  const left = endsAt !== null ? Math.max(0, Math.round((endsAt - now) / 1000)) : len * 60;
   const studyingFor = studying ? Math.max(1, Math.round((now - studying.since) / 60000)) : 0;
 
-  // Latest values for the ticking interval, without re-creating it.
-  const latest = useRef({ len, together, actions: data.actions });
+  // Tick for the countdown and the partner's "minutes in". Finishing is done by
+  // <FocusRunner/>, which keeps running on every tab.
   useEffect(() => {
-    latest.current = { len, together, actions: data.actions };
-  });
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const stop = (minutesDone: number) => {
-    const { len: l, together: w, actions } = latest.current;
-    setEndsAt(null);
-    actions.setStudying(false);
-    if (minutesDone >= 1) void actions.logFocus(minutesDone, l, w);
+    if (!timer) return;
+    setFocusTimer(null);
+    data.actions.setStudying(false);
+    void data.actions.endFocusEarly(minutesDone, timer.len, timer.together);
   };
-  const stopRef = useRef(stop);
-  useEffect(() => {
-    stopRef.current = stop;
-  });
-
-  // Tick: drives the countdown and the partner's "minutes in".
-  useEffect(() => {
-    const id = setInterval(() => {
-      const t = Date.now();
-      setNow(t);
-      if (endsAt !== null && t >= endsAt) stopRef.current(latest.current.len);
-    }, 1000);
-    return () => clearInterval(id);
-  }, [endsAt]);
 
   const start = () => {
-    setNow(Date.now());
-    setEndsAt(Date.now() + len * 60_000);
+    const t0 = Date.now();
+    setNow(t0);
+    const next = { endsAt: t0 + len * 60_000, len, together };
+    setFocusTimer(next);
     data.actions.setStudying(true);
+    void data.actions.startFocusTimer(next.endsAt, next.len, next.together);
+    void askToNotify();
   };
 
   const [customOpen, setCustomOpen] = useState(false);
@@ -98,7 +100,7 @@ export default function Focus({ mode }: { mode: Exclude<Mode, 'neutral'> }) {
           {studying && (
             <motion.button
               whileTap={{ scale: 0.94 }}
-              onClick={() => setTogether((x) => !x)}
+              onClick={() => !running && setTogether((x) => !x)}
               className={`rounded-full px-4 py-2 text-sm font-bold ${together ? 'bg-emerald-400 text-white' : 'bg-[var(--mm-primary-soft)] text-[var(--mm-primary-ink)]'}`}
             >
               {together ? 'Together ✓' : 'Join'}

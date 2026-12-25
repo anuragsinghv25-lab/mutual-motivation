@@ -218,3 +218,9 @@ Run `supabase/migrations/0010_release11_beta.sql` in the SQL Editor (safe to run
 
 ## Waitlist
 Run `supabase/migrations/0011_waitlist.sql`. When 30 accounts exist, "Create account" opens a waitlist form (name, optional email, optional goal) and shows "You're on the waitlist 💛". Read it in Supabase → Table Editor → waitlist. To let people in, raise `MAX_USERS` in Vercel and message them (emails come later).
+
+## Focus timer notifications (0012)
+Run `supabase/migrations/0012_focus_timer.sql` in the SQL Editor. It creates `focus_timers`
+and a once-a-minute Supabase job (pg_cron + pg_net) that calls `/api/push/focus` **only when a
+timer has ended**. That route logs the session and sends "⏰ 25 min focus done!" to your phone,
+even if the app is closed. Check the job: `select jobname, schedule from cron.job;`

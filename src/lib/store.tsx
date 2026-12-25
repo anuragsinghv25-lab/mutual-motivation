@@ -49,6 +49,12 @@ export interface CoupleData {
     revokeAccess: () => Promise<void>;
     logFocus: (minutes: number, planned: number, withPartner: boolean) => Promise<void>;
     setStudying: (v: boolean) => void;
+    /** Server copy of a running timer, so the phone is notified when it ends. */
+    startFocusTimer: (endsAt: number, planned: number, withPartner: boolean) => Promise<void>;
+    /** Stopped early: forget the timer and log what was done. */
+    endFocusEarly: (minutesDone: number, planned: number, withPartner: boolean) => Promise<void>;
+    /** Ran out while the app was open: log it once (the server may already have). */
+    finishFocus: (planned: number, withPartner: boolean) => Promise<void>;
     cheer: () => Promise<void>;
     cheerWin: (win: Win) => Promise<void>;
     markSeen: () => Promise<void>;
@@ -161,6 +167,11 @@ function useDemo(side: Side): CoupleData {
       revokeAccess: async () => setSharedUntil(null),
       logFocus: async (m) => setFocus((f) => f + m),
       setStudying: () => {},
+      startFocusTimer: async () => {},
+      endFocusEarly: async (m) => {
+        if (m >= 1) setFocus((f) => f + m);
+      },
+      finishFocus: async (m) => setFocus((f) => f + m),
       cheer: async () => {},
       cheerWin: async () => {},
       markSeen: async () => {},
@@ -354,6 +365,22 @@ function useLive(side: Side, userId: string): CoupleData {
       },
       setStudying: (v) => {
         void presence.current?.track({ studying: v, since: v ? Date.now() : 0 });
+      },
+      startFocusTimer: async (endsAt, planned, withPartner) => {
+        await sb.from('focus_timers').upsert({ user_id: userId, ends_at: new Date(endsAt).toISOString(), planned, with_partner: withPartner });
+      },
+      endFocusEarly: async (minutesDone, planned, withPartner) => {
+        await sb.from('focus_timers').delete().eq('user_id', userId);
+        if (minutesDone >= 1) {
+          await sb.from('focus_sessions').insert({ minutes: minutesDone, planned_minutes: planned, with_partner: withPartner, day: istDay() });
+        }
+      },
+      finishFocus: async (planned, withPartner) => {
+        // Whoever deletes the timer row logs the session — the app or the server, never both.
+        const { data, error } = await sb.from('focus_timers').delete().eq('user_id', userId).select('user_id');
+        if (error || data?.length) {
+          await sb.from('focus_sessions').insert({ minutes: planned, planned_minutes: planned, with_partner: withPartner, day: istDay() });
+        }
       },
       cheer: async () => {
         const to = partnerIdRef.current;
